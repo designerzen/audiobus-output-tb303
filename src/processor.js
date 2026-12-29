@@ -1,0 +1,604 @@
+/*!
+License
+
+First of all, if you use this software and make a hit song, buy me some coffee!
+
+Copyright (C) 2014 Emil Loer
+
+This program is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software Foundation,
+either version 3 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with this program.
+If not, see http://www.gnu.org/licenses/.
+*/
+
+/**
+ * TB-303 virtual analogue voice. Self-contained for WAM's addFunctionModule.
+ * Circuit references:
+ * https://synthfool.com/docs/Roland/TB303/tb303a.jpg
+ * https://www.timstinchcombe.co.uk/synth/Moog_ladder_tf.pdf (section 3)
+ * https://www.timstinchcombe.co.uk/index.php?pge=diode2
+ * https://www.firstpr.com.au/rwi/dfish/303-unique.html
+ *
+ * Models the Q8 saw-to-square transistor waveshaper, C18=0.018uF / C19=0.033uF
+ * nonlinear diode ladder with trapezoidal Newton-Raphson feedback solver,
+ * Stinchcombe's RC coupling network (with Stock vs Devil Fish bass coupling and
+ * resonance ceiling), C42 RC attack MEG, D24/R46/VR4B(50k)/C13/R72 gimmick
+ * accent sweep, BA662 VCA headroom + attack thump, and 4x oversampled acid
+ * overdrive / diode clipping / foldback.
+ */
+export default function registerTB303Processor(moduleId, definitions) {
+	const { WamProcessor, WamParameterInfo } = globalThis.webAudioModules.getModuleScope(moduleId)
+	const rate = globalThis.sampleRate
+	const oversampling = 4
+	const internalRate = rate * oversampling
+	const dt = 1 / internalRate
+	const approach = (time) => -Math.expm1(-dt / time)
+	const fastApproach = (time) => {
+		const x = dt / Math.max(dt, time)
+		return x / (1 + 0.5 * x)
+	}
+
+	// Authentic TB-303 hardware RC time constants
+	const megAttackCoefficient = approach(0.0014) // C42 ~3.4 ms exponential rise to peak
+	const vegAttackCoefficient = approach(0.0012) // BA662 VCA ~3 ms attack
+	const releaseCoefficient = Math.exp(-dt / 0.006) // ~6 ms click-free gate release
+	const volumeDecay = Math.exp(-dt / 1.2) // C41 ~1.2 s sustain droop
+	const accentCoefficient = approach(47000 * 0.033e-6) // R119/C36 = 1.55 ms
+	const controlCoefficient = approach(0.003)
+
+	// VCO reset flyback & Q8 square waveshaper RC constants
+	const sawSlewCoefficient = approach(1 / (2 * Math.PI * 18000))
+	const q8SlewCoefficient = approach(1 / (2 * Math.PI * 16000))
+	const q8DroopCoefficient = approach(1 / (2 * Math.PI * 28))
+	const vcaClickCoefficient = approach(0.00014)
+	const distPreCoefficient = approach(1 / (2 * Math.PI * 200))
+	const distDcCoefficient = approach(1 / (2 * Math.PI * 15))
+
+	// Exact C18=0.018uF, C19=C24=C26=0.033uF diode ladder ratios
+	const LADDER_ALPHA = 33 / 18
+	const LADDER_W_RES = Math.sqrt(90 / 47) // ~1.3838, exact resonant peak alignment
+	const LADDER_ASYM = 0.04
+	const LADDER_ASYM_TANH = Math.tanh(LADDER_ASYM)
+	const BA662_ASYM = 0.045
+	const BA662_ASYM_TANH = Math.tanh(BA662_ASYM)
+
+	const blep = (phase, step) => {
+		if (phase < step) {
+			const t = phase / step
+			return t + t - t * t - 1
+		}
+		if (phase > 1 - step) {
+			const t = (phase - 1) / step
+			return t * t + t + t + 1
+		}
+		return 0
+	}
+	// H(s)=(s+zero)/(s+pole), pole/zero in radians/sec. TPT state.
+	const section = (pole, zero) => {
+		const g = Math.tan((pole * dt) / 2)
+		return { g: g / (1 + g), mix: zero / pole - 1, state: 0 }
+	}
+	const tick = (filter, input) => {
+		const v = (input - filter.state) * filter.g
+		const low = v + filter.state
+		filter.state = low + v
+		return input + filter.mix * low
+	}
+
+	class TB303Processor extends WamProcessor {
+		constructor(options) {
+			super(options)
+			this.held = []
+			this.bend = new Float64Array(16)
+			this.portamento = new Uint8Array(16)
+			this.sustain = new Uint8Array(16)
+			this.active = null
+			this.voiceChannel = 0
+			this.gate = false
+			this.sliding = false
+			this.accented = false
+			this.pitch = 36
+			this.targetPitch = 36
+			this.phase = 0
+			this.driftPhase = 0
+			this.sawState = 0
+			this.q8Slew = 0
+			this.q8Droop = 0
+			this.mainEnvelope = 0
+			this.megAttacking = false
+			this.volumeEnvelope = 0
+			this.volumePeak = 0
+			this.accentVca = 0
+			this.accentCapacitor = 0
+			this.prevVca = 0
+			this.vcaClickState = 0
+			this.distPreLow = 0
+			this.distToneState = 0
+			this.distDcState = 0
+			this.state = new Float64Array(4)
+			this.solution = new Float64Array(4)
+			this.controls = Object.fromEntries(
+				Object.entries(definitions).map(([id, p]) => [id, p.defaultValue])
+			)
+			// Forward path RC coupling: C17 (~92 Hz in Stock, ~28.6 Hz in Devil Fish)
+			// sits physically at the filter input before the nonlinear differential pair.
+			this.inputCoupling = [section(97.5, 0), section(38.5, 109.9), section(4.45, 34)]
+			this.c17Coupling = section(578.1, 0)
+			this.outputCoupling = [section(20, 0)]
+			this.vcaCoupling = section(1 / (47000 * 1e-6), 0) // output DC blocking, C59/R155
+			this.feedbackCoupling = [
+				section(97.5, 0),
+				section(38.5, 0),
+				section(578.1, 0),
+				section(20, 0),
+				section(4.45, 46.5),
+				section(7.41, 4.4)
+			]
+			this.feedbackA = 1
+			for (const f of this.feedbackCoupling) {
+				this.feedbackA *= 1 + f.mix * f.g
+			}
+			// Blackman-windowed sinc, evaluated once per output sample.
+			this.fir = new Float64Array(127)
+			this.history = new Float64Array(128)
+			this.historyPosition = 0
+			this.delayBuffer = new Float32Array(Math.ceil(2 * rate) + 1)
+			this.delayPosition = 0
+			let sum = 0
+			for (let i = 0; i < this.fir.length; i++) {
+				const n = i - 63,
+					cutoff = 0.1125
+				const sinc =
+					n === 0 ? 2 * cutoff : Math.sin(2 * Math.PI * cutoff * n) / (Math.PI * n)
+				this.fir[i] =
+					sinc *
+					(0.42 -
+						0.5 * Math.cos((2 * Math.PI * i) / 126) +
+						0.08 * Math.cos((4 * Math.PI * i) / 126))
+				sum += this.fir[i]
+			}
+			for (let i = 0; i < this.fir.length; i++) {
+				this.fir[i] /= sum
+			}
+		}
+		_generateWamParameterInfo() {
+			return Object.fromEntries(
+				Object.entries(definitions).map(([id, p]) => [id, new WamParameterInfo(id, p)])
+			)
+		}
+		_select(note, tie) {
+			this.active = note
+			if (!note) {
+				this.gate = false
+				return
+			}
+			this.voiceChannel = note.channel
+			this.targetPitch = note.note + this.bend[note.channel]
+			this.sliding = tie || !!this.portamento[note.channel]
+			if (!this.sliding) {
+				this.pitch = this.targetPitch
+			}
+			this.accented = note.velocity >= 100
+			if (!tie) {
+				this.megAttacking = true
+				this.volumePeak = 1
+			}
+			this.gate = true
+		}
+		_releaseChannel(channel, immediate) {
+			this.held = this.held.filter((n) => n.channel !== channel)
+			if (!this.active && immediate && this.voiceChannel === channel) {
+				this._silence()
+			}
+			if (this.active?.channel !== channel) {
+				return
+			}
+			this._select(this.held[this.held.length - 1] ?? null, true)
+			if (immediate && !this.active) {
+				this._silence()
+			}
+		}
+		_silence() {
+			this.gate = false
+			this.megAttacking = false
+			this.mainEnvelope = this.volumeEnvelope = this.volumePeak = 0
+			this.accentCapacitor = this.accentVca = 0
+			this.prevVca = this.vcaClickState = 0
+			this.sawState = this.q8Slew = this.q8Droop = 0
+			this.distPreLow = this.distToneState = this.distDcState = 0
+			this.state.fill(0)
+			this.solution.fill(0)
+			this.history.fill(0)
+			this.delayBuffer.fill(0)
+			for (const f of this.inputCoupling) {
+				f.state = 0
+			}
+			this.c17Coupling.state = 0
+			for (const f of this.outputCoupling) {
+				f.state = 0
+			}
+			for (const f of this.feedbackCoupling) {
+				f.state = 0
+			}
+			this.vcaCoupling.state = 0
+		}
+		_onMidi({ bytes }) {
+			const [status, number, value] = bytes
+			const channel = status & 15,
+				kind = status & 0xf0
+			if (kind === 0x90 && value > 0) {
+				const tie = this.gate
+				this.held = this.held.filter((n) => n.channel !== channel || n.note !== number)
+				const note = { note: number, channel, velocity: value, down: true }
+				this.held.push(note)
+				this._select(note, tie)
+			} else if (kind === 0x80 || kind === 0x90) {
+				const note = this.held.find((n) => n.channel === channel && n.note === number)
+				if (!note) {
+					return
+				}
+				note.down = false
+				if (this.sustain[channel]) {
+					return
+				}
+				this.held = this.held.filter((n) => n !== note)
+				if (this.active === note) {
+					this._select(this.held[this.held.length - 1] ?? null, true)
+				}
+			} else if (kind === 0xe0) {
+				this.bend[channel] = (((number | (value << 7)) - 8192) / 8192) * 2
+				if (this.active?.channel === channel) {
+					this.targetPitch = this.active.note + this.bend[channel]
+				}
+			} else if (kind === 0xb0) {
+				if (number === 64) {
+					this.sustain[channel] = value >= 64 ? 1 : 0
+					if (!this.sustain[channel]) {
+						this.held = this.held.filter((n) => n.channel !== channel || n.down)
+						if (this.active && !this.held.includes(this.active)) {
+							this._select(this.held[this.held.length - 1] ?? null, true)
+						}
+					}
+				} else if (number === 65) {
+					this.portamento[channel] = value >= 64 ? 1 : 0
+				} else if (number === 120 || number === 123) {
+					this._releaseChannel(channel, number === 120)
+				} else if (number === 121) {
+					this.bend[channel] = this.sustain[channel] = this.portamento[channel] = 0
+					this.held = this.held.filter((n) => n.channel !== channel || n.down)
+					if (this.active && !this.held.includes(this.active)) {
+						this._select(this.held[this.held.length - 1] ?? null, true)
+					}
+					if (this.active?.channel === channel) {
+						this.targetPitch = this.active.note
+					}
+				}
+			}
+		}
+		_accentSweep(source, resonance) {
+			// D24 (1N4148, ~0.55V forward drop), R46=47k, second gang of VR4=50k,
+			// C13=1uF, and R72=100k to Q10/filter-current summing node.
+			// D24 disconnects on discharge; C13 retains charge across consecutive accents.
+			const diodeSource = Math.max(0, source - 0.05)
+			const ra = 47000 + 50000 * resonance
+			const rb = 50000 * (1 - resonance)
+			const load = 100000
+			const nodeVoltage = (this.accentCapacitor * load) / (load + rb)
+			const conducting = diodeSource > nodeVoltage
+			const target = conducting ? (diodeSource * load) / (ra + load) : 0
+			const resistance = rb + (conducting ? (ra * load) / (ra + load) : load)
+			this.accentCapacitor += (target - this.accentCapacitor) * fastApproach(resistance * 1e-6)
+			return conducting
+				? (diodeSource * rb * load + this.accentCapacitor * ra * load) /
+						(ra * rb + ra * load + rb * load)
+				: nodeVoltage
+		}
+		_oscillatorSample(hz, waveform) {
+			// Subtle thermal analog VCO drift (~±0.35 cents)
+			this.driftPhase += 0.23 * dt
+			if (this.driftPhase >= 1) {
+				this.driftPhase -= 1
+			}
+			const drift = 1 + 0.0002 * Math.sin(2 * Math.PI * this.driftPhase)
+			const step = Math.min(0.45, (hz * drift) / internalRate)
+			const phase = this.phase
+			const rawSaw = 2 * phase - 1 - blep(phase, step)
+			// Slight ramp curvature + finite ~9us reset flyback
+			const curvedSaw = rawSaw - 0.035 * (rawSaw * rawSaw - 1 / 3)
+			this.sawState += (curvedSaw - this.sawState) * sawSlewCoefficient
+			// Q8 single-transistor saw-to-square waveshaper: sharp reset edge,
+			// curved tanh ramp crossing, pitch-dependent duty cycle, and C11/R45 droop.
+			const note = 69 + 12 * Math.log2(hz / 440)
+			const duty = 0.45 + 0.26 * Math.max(0, Math.min(1, (72 - note) / 48))
+			const thresh = 2 * duty - 1
+			const rawQ8 = Math.tanh(16 * (thresh - rawSaw))
+			this.q8Slew += (rawQ8 - this.q8Slew) * q8SlewCoefficient
+			this.q8Droop += (this.q8Slew - this.q8Droop) * q8DroopCoefficient
+			// Trim square level (~0.68x peak) so Saw and Square match in RMS and filter drive.
+			const square = (this.q8Slew - this.q8Droop) * 0.68
+			this.phase = (phase + step) % 1
+			return this.sawState * (1 - waveform) + square * waveform
+		}
+		_filterSample(input, frequency, resonance, overdrive, devilFish) {
+			// Stock R62=220k feeds Q12/Q13 gently (~0.38); Devil Fish Overdrive
+			// lowers effective R62 to drive the diode ladder up to +17.5 dB hotter.
+			const drive = 0.38 * 7.5 ** overdrive
+			input *= drive
+			// Physical C17 input coupling sits before the nonlinear core.
+			// Stock ~92 Hz tightens bass; Devil Fish lowers it to ~28.6 Hz for sub weight.
+			const c17Pole = 578.1 * (1 - devilFish) + 180 * devilFish
+			const c17Tan = Math.tan((c17Pole * dt) / 2)
+			this.c17Coupling.g = c17Tan / (1 + c17Tan)
+			input = tick(this.c17Coupling, input)
+			for (const f of this.inputCoupling) {
+				input = tick(f, input)
+			}
+			// Feedback chain is linear: express its current output as A*y4+B
+			// before Newton, then advance its states only after convergence.
+			let feedbackB = 0
+			for (const f of this.feedbackCoupling) {
+				feedbackB = (1 + f.mix * f.g) * feedbackB + f.mix * (1 - f.g) * f.state
+			}
+			// Stock TB-303 sits right on the threshold below self-oscillation across
+			// bass/mids (17.2 vs ~17.6-27 with feedback HPF phase lead);
+			// Devil Fish pushes to 24.5 for screaming mid/high self-oscillation.
+			const kMax = 17.2 + 7.3 * devilFish
+			const k = kMax * resonance
+			const h =
+				Math.tan(
+					(Math.PI * Math.min(internalRate * 0.14, Math.max(15, frequency))) /
+						internalRate
+				) / LADDER_W_RES
+			const g = LADDER_ALPHA * h
+			const z = this.state,
+				x = this.solution
+			let x0 = x[0],
+				x1 = x[1],
+				x2 = x[2],
+				x3 = x[3]
+			for (let iteration = 0; iteration < 6; iteration++) {
+				// Subtle asymmetric bias models Q12/Q13/feedback transistor mismatch
+				// while remaining zero-DC at rest and C-infinity for exact Newton steps.
+				const th0 = Math.tanh(input - k * (this.feedbackA * x3 + feedbackB) + LADDER_ASYM)
+				const t0 = th0 - LADDER_ASYM_TANH
+				const t1 = Math.tanh(x0 - x1),
+					t2 = Math.tanh(x1 - x2)
+				const t3 = Math.tanh(x2 - x3),
+					t4 = Math.tanh(x3)
+				const d0 = 1 - th0 * th0,
+					d1 = 1 - t1 * t1,
+					d2 = 1 - t2 * t2
+				const d3 = 1 - t3 * t3,
+					d4 = 1 - t4 * t4
+				const r0 = x0 - z[0] - g * (t0 - t1)
+				const r1 = x1 - z[1] - h * (t1 - t2)
+				const r2 = x2 - z[2] - h * (t2 - t3)
+				const r3 = x3 - z[3] - h * (t3 - t4)
+				const a3 = (h * d3) / (1 + h * (d3 + d4))
+				const b3 = r3 / (1 + h * (d3 + d4))
+				const j2 = 1 + h * (d2 + d3) - h * d3 * a3
+				const a2 = (h * d2) / j2,
+					b2 = (r2 + h * d3 * b3) / j2
+				const j1 = 1 + h * (d1 + d2) - h * d2 * a2
+				const a1 = (h * d1) / j1,
+					b1 = (r1 + h * d2 * b2) / j1
+				const corner = g * k * d0 * this.feedbackA
+				let delta0 =
+					(r0 + g * d1 * b1 - corner * (a3 * (a2 * b1 + b2) + b3)) /
+					(1 + g * d1 - g * d1 * a1 + corner * a3 * a2 * a1)
+				delta0 = Math.max(-1, Math.min(1, delta0))
+				const delta1 = a1 * delta0 + b1,
+					delta2 = a2 * delta1 + b2,
+					delta3 = a3 * delta2 + b3
+				x0 -= delta0
+				x1 -= delta1
+				x2 -= delta2
+				x3 -= delta3
+				if (
+					Math.max(
+						Math.abs(delta0),
+						Math.abs(delta1),
+						Math.abs(delta2),
+						Math.abs(delta3)
+					) < 1e-7
+				) {
+					break
+				}
+			}
+			x[0] = x0
+			x[1] = x1
+			x[2] = x2
+			x[3] = x3
+			z[0] = 2 * x0 - z[0]
+			z[1] = 2 * x1 - z[1]
+			z[2] = 2 * x2 - z[2]
+			z[3] = 2 * x3 - z[3]
+			let feedback = x3
+			for (const f of this.feedbackCoupling) {
+				feedback = tick(f, feedback)
+			}
+			let output = x3 * 1.06
+			for (const f of this.outputCoupling) {
+				output = tick(f, output)
+			}
+			// Gentle resonance passband makeup and overdrive level trim.
+			const resMakeup = 1 + 2.0 * resonance
+			const driveMakeup = 1 / (1 + 0.45 * overdrive)
+			return output * resMakeup * driveMakeup
+		}
+		_envelopeCutoff(cutoff, envMod, envelope, sweep, devilFish) {
+			// Calibrated to the hardware 314-2394 Hz resonant range (with EnvMod
+			// pulling the resting cutoff floor lower via negative DC offset),
+			// extended smoothly in Devil Fish mode, plus full-range C13 gimmick sweep.
+			const rawPos =
+				Math.log(cutoff / 313.8152786059267) /
+				Math.log(2394.411986817546 / 313.8152786059267)
+			const position = Math.max(-0.35, Math.min(1.35, rawPos))
+			const low = 3.773996325111173 * envMod + 0.736965594166206
+			const high = 4.194548788411135 * envMod + 0.864344900642434
+			const depth = (low + position * (high - low)) * (1 + 0.25 * devilFish)
+			const offset = 0.048292930943553 * position + 0.294391201442418
+			const baseCutoff = cutoff * 2 ** (devilFish * 0.7 * (position - 0.5))
+			const hz = baseCutoff * 2 ** (depth * (envelope - offset) + 15.5 * sweep)
+			return Math.min(internalRate * 0.14, Math.max(15, hz))
+		}
+		_resonance(value) {
+			return -Math.expm1(-2.8 * value) / -Math.expm1(-2.8)
+		}
+		_distortSample(sample, amount, shape, mode, tone) {
+			if (amount <= 0.0005) {
+				return sample
+			}
+			// Mid-focus pre-emphasis keeps sub-bass tight while resonant squelch clips cleanly.
+			this.distPreLow += (sample - this.distPreLow) * distPreCoefficient
+			let out = sample
+			if (mode < 0.5) {
+				// Mode 0: Warm asymmetric acid overdrive (Boss OD-1 / SD-1 / Mackie style)
+				const drive = 1 + 16 * amount * amount
+				const focused = sample - 0.45 * this.distPreLow
+				const x = focused * drive
+				const negScale = 1 - 0.5 * shape
+				out =
+					x >= 0
+						? Math.tanh(x)
+						: Math.tanh(x * negScale) / (0.65 + 0.35 * negScale)
+				out *= 0.9 / (1 + 0.15 * amount)
+			} else if (mode < 1.5) {
+				// Mode 1: Hard silicon/LED diode acid clipping (Boss DS-1 / ProCo RAT style)
+				const drive = 1 + 42 * amount * amount
+				const focused = sample - 0.65 * this.distPreLow
+				const x = focused * drive
+				const asym = x >= 0 ? 1 : 1 - 0.45 * shape
+				const xa = x * asym
+				const ax = Math.abs(xa)
+				out = (xa / (1 + ax ** 2.4) ** (1 / 2.4)) * 0.92
+			} else {
+				// Mode 2: Legacy foldback wavefolder
+				const threshold = 1 - 0.9 * amount
+				if (Math.abs(sample) > threshold) {
+					const clipped = Math.sign(sample) * threshold
+					out =
+						Math.abs(
+							Math.abs(
+								((1 - shape) * clipped + shape * sample - threshold) %
+									(4 * threshold)
+							) -
+								2 * threshold
+						) - threshold
+				}
+				out /= threshold
+			}
+			// Post-clipping analog tone LPF (700 Hz - 16 kHz) + DC blocker for asymmetry.
+			const toneHz = 700 * (16000 / 700) ** tone
+			const toneCoeff = fastApproach(1 / (2 * Math.PI * toneHz))
+			this.distToneState += (out - this.distToneState) * toneCoeff
+			this.distDcState += (this.distToneState - this.distDcState) * distDcCoefficient
+			return this.distToneState - this.distDcState
+		}
+		_delaySample(sample, controls) {
+			const length = this.delayBuffer.length
+			const read = (this.delayPosition - controls.delayTime * rate + length) % length
+			const index = Math.floor(read)
+			const fraction = read - index
+			const delayed =
+				this.delayBuffer[index] * (1 - fraction) +
+				this.delayBuffer[(index + 1) % length] * fraction
+			this.delayBuffer[this.delayPosition] =
+				sample * controls.delaySend + delayed * controls.delayFeedback
+			this.delayPosition = (this.delayPosition + 1) % length
+			return sample + delayed
+		}
+		_process(start, end, _inputs, outputs) {
+			const channels = outputs[0]
+			if (!channels?.length) {
+				return
+			}
+			const p = this._parameterInterpolators,
+				c = this.controls
+			for (let i = start; i < end; i++) {
+				for (let sub = 0; sub < oversampling; sub++) {
+					for (const id in c) {
+						const values = p[id].values
+						const value = values.length === 1 ? values[0] : values[i]
+						c[id] += (value - c[id]) * controlCoefficient
+					}
+					// RC slide: 60 ms stock slideTime maps to exact 22 ms C35/100k tau (~93% in 60 ms).
+					const slideCoeff = this.sliding
+						? fastApproach(Math.max(0.002, c.slideTime * 0.3667))
+						: 1
+					this.pitch += (this.targetPitch - this.pitch) * slideCoeff
+					const hz = 440 * 2 ** ((this.pitch - 69 + c.tuning / 100) / 12)
+					const oscillator = this._oscillatorSample(hz, c.waveform)
+					// MEG: smooth ~3.4 ms RC attack (C42), then exponential decay to 10%.
+					if (this.megAttacking) {
+						this.mainEnvelope += (1.08 - this.mainEnvelope) * megAttackCoefficient
+						if (this.mainEnvelope >= 1) {
+							this.mainEnvelope = 1
+							this.megAttacking = false
+						}
+					} else {
+						const decay = this.accented ? c.accentDecay : c.decay
+						this.mainEnvelope *= Math.exp((-Math.LN10 * dt) / decay)
+					}
+					this.volumePeak *= this.gate ? volumeDecay : releaseCoefficient
+					this.volumeEnvelope +=
+						(this.volumePeak - this.volumeEnvelope) * vegAttackCoefficient
+					const accentSource = this.accented ? this.mainEnvelope * c.accent : 0
+					this.accentVca += (accentSource - this.accentVca) * accentCoefficient
+					const sweep = this._accentSweep(accentSource, c.resonance)
+					const devilFish = Math.max(0, Math.min(1, c.filterMode))
+					const cutoff = this._envelopeCutoff(
+						c.cutoff,
+						c.envMod,
+						this.mainEnvelope,
+						sweep,
+						devilFish
+					)
+					const filtered = this._filterSample(
+						oscillator,
+						cutoff,
+						this._resonance(c.resonance),
+						c.overdrive,
+						devilFish
+					)
+					// BA662 VCA: sums VEG + smoothed accent + subtle attack CV thump.
+					const vca = 0.55 * this.volumeEnvelope + 1.05 * this.accentVca
+					const vcaRise = Math.max(0, vca - this.prevVca) * internalRate * 0.00009
+					this.prevVca = vca
+					this.vcaClickState += (vcaRise - this.vcaClickState) * vcaClickCoefficient
+					// Clean open headroom on normal notes; warm asymmetric BA662 OTA
+					// saturation only on hot accented peaks (no brickwall clipping).
+					const vcaOut = tick(
+						this.vcaCoupling,
+						filtered * vca * 3.1 + this.vcaClickState
+					)
+					const sample =
+						(Math.tanh(0.95 * vcaOut + BA662_ASYM) - BA662_ASYM_TANH) / 0.95
+					this.history[this.historyPosition] = this._distortSample(
+						sample,
+						c.threshold,
+						c.shape,
+						c.distMode,
+						c.tone
+					)
+					this.historyPosition = (this.historyPosition + 1) & 127
+				}
+				let sample = 0
+				for (let tap = 0; tap < this.fir.length; tap++) {
+					sample += this.fir[tap] * this.history[(this.historyPosition - 1 - tap) & 127]
+				}
+				sample = Math.max(-1, Math.min(1, this._delaySample(sample, c) * c.volume))
+				for (const channel of channels) {
+					channel[i] = sample
+				}
+			}
+		}
+	}
+	globalThis.registerProcessor(moduleId, TB303Processor)
+}

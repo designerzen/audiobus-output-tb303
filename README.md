@@ -1,0 +1,126 @@
+# audiobus-output-tb303
+
+An authentic, circuit-modelled **TB-303** Web Audio Module (**WAM2**) bass synthesizer with **Devil Fish** mods, 4× oversampled analog DSP, interactive silver-face GUI with live SVG scopes, and a playable 16-step acid sequencer demo.
+
+**[Live Demo →](https://designerzen.github.io/audiobus-output-tb303/)**
+
+## Features & Circuit Authenticity
+
+Built to capture the physical behavior of a real Roland TB-303 rather than a generic subtractive synth:
+
+- **Q8 Saw-to-Square Waveshaper & Free-Running VCO:** PolyBLEP sawtooth with finite reset flyback and subtle curvature, feeding a modelled Q8 single-transistor saturating stage with pitch-dependent duty cycle, curved ramp-crossing transition, C11/R45 high-pass droop, and RMS-matched Saw/Square balance.
+- **C18/C19 Nonlinear Diode Ladder (4× Oversampled):** Models bidirectional interstage loading with the real capacitor ratio (`C18 = 0.018 µF`, `C19 = C24 = C26 = 0.033 µF`), trapezoidal integration + bounded Newton-Raphson feedback solver, subtle Q12/Q13 differential-pair asymmetry, Stinchcombe's RC coupling pole/zero network (C17 placed physically before the nonlinear core), and a 127-tap Blackman-windowed sinc decimator.
+- **Stock vs. Devil Fish Filter Modes:**
+  - **Stock:** Authentic non-self-oscillating resonance ceiling (`k_max = 17.2` right below the feedback-shifted threshold) and tight ~92 Hz C17 bass coupling.
+  - **Devil Fish:** Extended cutoff/EnvMod range, screaming self-oscillation (`k_max = 24.5`), deeper ~28.6 Hz bass coupling, and pre-filter **VCF Overdrive** (R62 mod).
+- **D24 / R46 / VR4B (50 kΩ) / C13 / R72 Gimmick Accent Sweep:** Models the dual-gang resonance/accent RC network with D24's diode conduction threshold and inter-note capacitor charge accumulation across consecutive accented 16th notes.
+- **Analog C42 MEG & BA662 VCA:** Smooth ~3.4 ms exponential filter-envelope RC attack (no 1-sample click), ~3 ms VCA attack with subtle BA662 CV attack thump, clean headroom on normal notes, and warm asymmetric OTA saturation on hot accented peaks.
+- **4× Oversampled Acid Distortion & Delay:** True-bypass at 0, with **Overdrive** (Boss OD-1/SD-1 / Mackie style), **Diode** (Boss DS-1 / ProCo RAT hard silicon/LED clipping), **Foldback** (legacy wavefolder), post-clipping **Tone** filter, and fractional stereo delay.
+
+## Installation
+
+```sh
+pnpm add github:designerzen/audiobus-output-tb303
+```
+
+## Quick Start
+
+```ts
+import {
+	createTB303Plugin,
+	initializeWamHost,
+	WAM_AUTOMATION_EVENT,
+	WAM_MIDI_EVENT
+} from "audiobus-output-tb303"
+
+const context = new AudioContext()
+const groupId = await initializeWamHost(context)
+const plugin = await createTB303Plugin(groupId, context)
+
+plugin.audioNode.connect(context.destination)
+
+// Mount the silver-face front panel with live SVG scopes
+const gui = await plugin.createGui()
+document.querySelector("#synth")!.append(gui)
+
+// Trigger an accented C2 note (velocity >= 100 triggers Accent)
+const now = context.currentTime
+plugin.audioNode.scheduleEvents(
+	{ type: WAM_MIDI_EVENT, time: now, data: { bytes: [0x90, 36, 120] } },
+	{ type: WAM_MIDI_EVENT, time: now + 0.14, data: { bytes: [0x80, 36, 0] } }
+)
+
+// Automate Cutoff Freq via WAM2 parameter events
+plugin.audioNode.scheduleEvents({
+	type: WAM_AUTOMATION_EVENT,
+	time: now,
+	data: { id: "cutoff", value: 680, normalized: false }
+})
+```
+
+> Browsers suspend audio until a user gesture — call `await context.resume()` inside a click or key handler.
+
+## MIDI & Playing Behavior
+
+| Input | TB-303 Behavior |
+| --- | --- |
+| **Overlapping Note-On** | Triggers **Slide** (ties MEG & VEG, glides pitch via C35 RC time constant) |
+| **Velocity ≥ 100** | Triggers **Accent** (switches MEG to Accent Decay, drives D24/C13 gimmick sweep & BA662 VCA boost) |
+| **Velocity < 100** | Normal unaccented note |
+| **Pitch Bend** | ±2 semitones |
+| **CC 64 / CC 65** | Sustain / Portamento |
+| **CC 120 / CC 123** | All Sound Off / All Notes Off |
+
+## Parameters
+
+All parameters default to **stock Roland TB-303** calibration out of the box:
+
+| Module | Parameter ID | Range | Default | Notes |
+| --- | --- | --- | --- | --- |
+| **Oscillator** | `waveform` | `0` Saw, `1` Square | `0` | Sawtooth or Q8 waveshaped hollow square |
+| | `tuning` | −700 .. +700 cents | `0` | Master fine/coarse tuning |
+| | `slideTime` | 0.02 .. 0.36 s | `0.06` | Hardware C35 slide (60 ms stock, up to 360 ms Devil Fish) |
+| **Filter** | `filterMode` | `0` Stock, `1` Devil Fish | `0` | Stock liquid squelch vs. self-oscillating Devil Fish + deep bass |
+| | `cutoff` | 180 .. 3200 Hz | `550` | Logarithmic resonant peak frequency |
+| | `resonance` | 0 .. 1 | `0.65` | Feedback Q & VR4B gimmick sweep taper |
+| | `overdrive` | 0 .. 1 | `0` | Pre-filter VCF Overdrive (Devil Fish R62 mod, up to +17.5 dB) |
+| **Envelope** | `envMod` | 0 .. 1 | `0.55` | Filter envelope depth (with authentic negative resting-floor shift) |
+| | `decay` | 0.2 .. 2.5 s | `0.45` | Normal MEG decay time to 10% |
+| | `accent` | 0 .. 1 | `0.65` | Accent gimmick sweep & VCA boost amount |
+| | `accentDecay` | 0.06 .. 0.6 s | `0.2` | Accented MEG decay time (200 ms stock, variable Devil Fish) |
+| **Distortion** | `distMode` | `0` Overdrive, `1` Diode, `2` Foldback | `0` | 4× oversampled acid pedal distortion |
+| | `threshold` | 0 .. 1 | `0` | Drive amount (`0` = true bypass) |
+| | `shape` | 0 .. 1 | `0.5` | Clipping asymmetry / foldback shape |
+| | `tone` | 0 .. 1 | `0.65` | Post-distortion tone filter (700 Hz – 16 kHz) |
+| **Delay** | `delaySend` | 0 .. 1 | `0` | Delay send level |
+| | `delayFeedback` | 0 .. 0.85 | `0` | Delay feedback amount |
+| | `delayTime` | 0.01 .. 2 s | `0.45` | Fractional interpolated delay time |
+| **Output** | `volume` | 0 .. 1 | `0.65` | Master output gain |
+
+## Entry Points
+
+- `audiobus-output-tb303` — full package (`createTB303Plugin`, `createTB303Gui`, `destroyTB303Gui`, `initializeWamHost`, parameters, descriptor, processor)
+- `audiobus-output-tb303/parameters` — parameter definitions, control groups & WAM2 descriptor
+- `audiobus-output-tb303/processor` — self-contained AudioWorklet processor module
+- `audiobus-output-tb303/gui` — silver-face front panel with live SVG scopes
+- `audiobus-output-tb303/host` — WAM2 host initializer & event constants
+
+## Development
+
+Requires Node.js 22.12+ and pnpm.
+
+```sh
+pnpm install
+pnpm dev          # Launch the interactive Acid Studio demo
+pnpm type-check   # Strict TypeScript check
+pnpm test         # Run quantitative DSP verification tests
+pnpm build        # Build the static demo site into site/
+```
+
+## References & License
+
+- Roland TB-303 Service Notes & Schematic
+- Tim Stinchcombe — *Analysis of the Moog Transistor Ladder and Derivative Filters* & TB-303 diode ladder notes
+- Robin Whittle — *What makes the TB-303 unique* (Real World Interfaces / Devil Fish)
+
+Licensed under **GPL-3.0-or-later** (building upon Emil Loer's GPL-3.0 TB-303 foundation). See [LICENSE](LICENSE).

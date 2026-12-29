@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="color-scheme" content="dark light" />
+		<title>TB-303 Bass Line — Audiobus WAM2 Synthesizer</title>
+		<link rel="icon" href="data:," />
+		<link rel="stylesheet" href="./style.css" />
+	</head>
+	<body>
+		<header class="top-bar">
+			<div class="brand">
+				<span class="badge">WAM2 · 4× OVERSAMPLED</span>
+				<h1>TB-303 Bass Line</h1>
+				<p>
+					Circuit-modelled Q8 waveshaper, C18/C19 nonlinear diode ladder, D24/VR4B/C13
+					gimmick accent sweep, BA662 VCA &amp; Devil Fish mods.
+				</p>
+			</div>
+			<div class="top-actions">
+				<span id="midi-status" class="status-pill" aria-live="polite">MIDI: Ready</span>
+				<a
+					class="repo-link"
+					href="https://github.com/designerzen/audiobus-output-tb303"
+					target="_blank"
+					rel="noreferrer"
+				>
+					GitHub
+				</a>
+			</div>
+		</header>
+
+		<main class="studio">
+			<section class="toolbar" aria-label="Transport and presets">
+				<div class="transport-group">
+					<button id="play-btn" type="button" class="primary">Play Pattern</button>
+					<label class="inline-control">
+						<span>BPM</span>
+						<input id="bpm" type="range" min="80" max="170" value="132" />
+						<output id="bpm-out">132</output>
+					</label>
+					<label class="inline-control">
+						<span>Swing</span>
+						<input id="swing" type="range" min="0" max="40" value="0" />
+						<output id="swing-out">0%</output>
+					</label>
+				</div>
+
+				<div class="preset-group">
+					<label class="inline-control">
+						<span>Pattern</span>
+						<select id="pattern-select"></select>
+					</label>
+					<button id="random-btn" type="button">Random Acid</button>
+					<label class="inline-control">
+						<span>Patch</span>
+						<select id="patch-select"></select>
+					</label>
+				</div>
+			</section>
+
+			<section class="scope-bar" aria-label="Live oscilloscope">
+				<canvas id="scope-canvas" width="960" height="110"></canvas>
+				<div class="scope-controls">
+					<button id="scope-mode" type="button" class="ghost-btn">Waveform</button>
+				</div>
+			</section>
+
+			<section id="synth-mount" class="synth-mount" aria-label="TB-303 front panel">
+				<div class="loading-box">Click Play or press any key to boot the TB-303 AudioWorklet…</div>
+			</section>
+
+			<section class="sequencer" aria-label="16-step TB-303 pattern sequencer">
+				<div class="section-head">
+					<h2>16-Step Acid Sequencer</h2>
+					<div class="seq-legend">
+						<span><i class="led led-gate"></i> Gate</span>
+						<span><i class="led led-accent"></i> Accent (vel 120)</span>
+						<span><i class="led led-slide"></i> Slide (tied overlap)</span>
+					</div>
+				</div>
+				<div id="step-grid" class="step-grid"></div>
+			</section>
+
+			<section class="keyboard-section" aria-label="On-screen keyboard">
+				<div class="section-head">
+					<h2>Live Keyboard</h2>
+					<div class="kbd-controls">
+						<button id="oct-down" type="button">Oct −</button>
+						<span id="oct-label" class="oct-readout">C2</span>
+						<button id="oct-up" type="button">Oct +</button>
+						<label class="toggle-chip">
+							<input id="kbd-accent" type="checkbox" />
+							<span>Accent (Shift)</span>
+						</label>
+					</div>
+				</div>
+				<div id="keyboard" class="keyboard"></div>
+			</section>
+		</main>
+
+		<footer>
+			<p>
+				<kbd>Space</kbd> plays/stops the sequencer. Play notes with
+				<kbd>Z</kbd>–<kbd>M</kbd> (black keys <kbd>S D G H J</kbd>); hold
+				<kbd>Shift</kbd> for Accent, overlap keys to Slide, or plug in any Web MIDI
+				controller. Double-click any knob to reset.
+			</p>
+		</footer>
+
+		<script type="module" src="./main.ts"></script>
+	</body>
+</html>

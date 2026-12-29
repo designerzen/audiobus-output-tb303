@@ -8,13 +8,14 @@ An authentic, circuit-modelled **TB-303** Web Audio Module (**WAM2**) bass synth
 
 Built to capture the physical behavior of a real Roland TB-303 rather than a generic subtractive synth:
 
-- **Q8 Saw-to-Square Waveshaper & Free-Running VCO:** PolyBLEP sawtooth with finite reset flyback and subtle curvature, feeding a modelled Q8 single-transistor saturating stage with pitch-dependent duty cycle, curved ramp-crossing transition, C11/R45 high-pass droop, and RMS-matched Saw/Square balance.
+- **Q8 Saw-to-Square Waveshaper & Free-Running VCO:** PolyBLEP sawtooth with finite reset flyback and subtle curvature, 6-bit R-2R pitch DAC micro-tolerances, and a modelled Q8 single-transistor saturating stage with pitch-dependent duty cycle, curved ramp-crossing transition, C11/R45 high-pass droop, and RMS-matched Saw/Square balance.
+- **IC12 (CD4066) / C35 Continuous Slide Circuit:** Pitch CV evolves continuously on capacitor C35—fast ~120 µs CD4066 settling on non-slid notes, and voltage- and direction-dependent exponential RC glide on tied notes (60 ms stock, 20–360 ms Devil Fish) with no envelope reset.
 - **C18/C19 Nonlinear Diode Ladder (4× Oversampled):** Models bidirectional interstage loading with the real capacitor ratio (`C18 = 0.018 µF`, `C19 = C24 = C26 = 0.033 µF`), trapezoidal integration + bounded Newton-Raphson feedback solver, subtle Q12/Q13 differential-pair asymmetry, Stinchcombe's RC coupling pole/zero network (C17 placed physically before the nonlinear core), and a 127-tap Blackman-windowed sinc decimator.
 - **Stock vs. Devil Fish Filter Modes:**
   - **Stock:** Authentic non-self-oscillating resonance ceiling (`k_max = 17.2` right below the feedback-shifted threshold) and tight ~92 Hz C17 bass coupling.
   - **Devil Fish:** Extended cutoff/EnvMod range, screaming self-oscillation (`k_max = 24.5`), deeper ~28.6 Hz bass coupling, and pre-filter **VCF Overdrive** (R62 mod).
-- **D24 / R46 / VR4B (50 kΩ) / C13 / R72 Gimmick Accent Sweep:** Models the dual-gang resonance/accent RC network with D24's diode conduction threshold and inter-note capacitor charge accumulation across consecutive accented 16th notes.
-- **Analog C42 MEG & BA662 VCA:** Smooth ~3.4 ms exponential filter-envelope RC attack (no 1-sample click), ~3 ms VCA attack with subtle BA662 CV attack thump, clean headroom on normal notes, and warm asymmetric OTA saturation on hot accented peaks.
+- **D24 / R46 / VR4B (50 kΩ) / C13 / R72 / Q10 Gimmick Accent Sweep:** Models the dual-gang resonance/accent RC network with progressive upper-half VR4B taper, D24 forward drop, Q10 base conduction knee (~0.6 V) for clean accent tails, and inter-note C13 charge accumulation across consecutive accented 16th notes.
+- **Analog C42 MEG & BA662 VCA:** Smooth ~3.4 ms exponential filter-envelope RC attack with finite semiconductor Vbe discharge floor, BA662A ~0.6 V control-pin turn-on knee, C42/Q31 rapid-retrigger dip for tight 16th-note separation, subtle attack CV thump, and warm asymmetric OTA saturation on hot accented peaks.
 - **4× Oversampled Acid Distortion & Delay:** True-bypass at 0, with **Overdrive** (Boss OD-1/SD-1 / Mackie style), **Diode** (Boss DS-1 / ProCo RAT hard silicon/LED clipping), **Foldback** (legacy wavefolder), post-clipping **Tone** filter, and fractional stereo delay.
 
 ## Installation
@@ -120,7 +121,10 @@ pnpm build        # Build the static demo site into site/
 ## References & License
 
 - Roland TB-303 Service Notes & Schematic
+- Robin Whittle — [*TB-303's Unique Characteristics*](https://www.firstpr.com.au/rwi/dfish/303-unique.html), [*TB-303 Slide Analysis*](https://www.firstpr.com.au/rwi/dfish/303-slide.html), and BA662 VCA click notes (Real World Interfaces / Devil Fish)
+- Prismal Labs — [*TB-303: accent, slide and original pattern behavior*](https://prismallabs.com/research/tb-303-accent-slide-and-original-pattern-behavior/) and [*TB-303: tracing the oscillator, filter and amplifier*](https://prismallabs.com/research/tb-303-tracing-the-oscillator-filter-and-amplifier/)
 - Tim Stinchcombe — *Analysis of the Moog Transistor Ladder and Derivative Filters* & TB-303 diode ladder notes
-- Robin Whittle — *What makes the TB-303 unique* (Real World Interfaces / Devil Fish)
+- Vadim Zavalishin — *The Art of VA Filter Design*; Will Pirkle — *Virtual Analog Diode Ladder Filter* (App Note 6)
+- Antti Huovilainen (DAFx-04), Federico Fontana (IEEE TASLP 2010), Stefano D'Angelo & Vesa Välimäki (IEEE TASLP 2014), Kurt J. Werner et al. (AES 2015 / DAFx-17)
 
 Licensed under **GPL-3.0-or-later** (building upon Emil Loer's GPL-3.0 TB-303 foundation). See [LICENSE](LICENSE).

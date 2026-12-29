@@ -25,12 +25,13 @@ If not, see http://www.gnu.org/licenses/.
  * https://www.timstinchcombe.co.uk/index.php?pge=diode2
  * https://www.firstpr.com.au/rwi/dfish/303-unique.html
  *
- * Models the Q8 saw-to-square transistor waveshaper, C18=0.018uF / C19=0.033uF
- * nonlinear diode ladder with trapezoidal Newton-Raphson feedback solver,
- * Stinchcombe's RC coupling network (with Stock vs Devil Fish bass coupling and
- * resonance ceiling), C42 RC attack MEG, D24/R46/VR4B(50k)/C13/R72 gimmick
- * accent sweep, BA662 VCA headroom + attack thump, and 4x oversampled acid
- * overdrive / diode clipping / foldback.
+ * Models the Q8 saw-to-square transistor waveshaper, 6-bit R-2R pitch DAC
+ * tolerance, IC12 (CD4066) / C35 voltage-dependent continuous slide circuit,
+ * C18=0.018uF / C19=0.033uF nonlinear diode ladder with trapezoidal
+ * Newton-Raphson feedback solver, Stinchcombe's RC coupling network (Stock vs
+ * Devil Fish), C42 RC attack/Vbe-floor MEG, D24/R46/VR4B(50k)/C13/R72/Q10
+ * gimmick accent sweep, BA662 VCA (0.6V knee, Q31/C42 retrigger dip, attack
+ * thump), and 4x oversampled acid overdrive / diode clipping / foldback.
  */
 export default function registerTB303Processor(moduleId, definitions) {
 	const { WamProcessor, WamParameterInfo } = globalThis.webAudioModules.getModuleScope(moduleId)
@@ -47,10 +48,35 @@ export default function registerTB303Processor(moduleId, definitions) {
 	// Authentic TB-303 hardware RC time constants
 	const megAttackCoefficient = approach(0.0014) // C42 ~3.4 ms exponential rise to peak
 	const vegAttackCoefficient = approach(0.0012) // BA662 VCA ~3 ms attack
+	const vcaDipCoefficient = approach(0.00055) // C42/Q31 rapid-retrigger dip slew
 	const releaseCoefficient = Math.exp(-dt / 0.006) // ~6 ms click-free gate release
 	const volumeDecay = Math.exp(-dt / 1.2) // C41 ~1.2 s sustain droop
 	const accentCoefficient = approach(47000 * 0.033e-6) // R119/C36 = 1.55 ms
 	const controlCoefficient = approach(0.003)
+	const fastSlideCoefficient = approach(0.00012) // IC12 (CD4066) R_on + C35 non-slide settling
+
+	// Semiconductor knees & floors
+	const MEG_VBE_FLOOR = -0.025 // C42 finite Vbe discharge asymptote
+	const D24_THRESHOLD = 0.05 // D24 ~0.55V forward drop
+	const Q10_THRESHOLD = 0.035 // Q10 base ~0.45-0.6V conduction knee on R72
+	const BA662_KNEE = 0.025 // BA662A ~0.6V control-pin turn-on threshold
+	const ba662Control = (v) => {
+		const shifted = v - BA662_KNEE
+		const raw = 0.5 * (shifted + Math.hypot(shifted, 0.012))
+		return Math.max(0, raw - 0.0014)
+	}
+	// 6-bit R-2R pitch DAC resistor-ladder tolerance (~±1.1 cents deterministic per-note character)
+	const dacBitErrors = [0.12, -0.18, 0.25, -0.35, 0.48, -0.62]
+	const dacOffsetSemitones = (midiNote) => {
+		const code = Math.max(0, Math.min(63, Math.round(midiNote) - 24))
+		let cents = 0
+		for (let b = 0; b < 6; b++) {
+			if (code & (1 << b)) {
+				cents += dacBitErrors[b]
+			}
+		}
+		return cents / 100
+	}
 
 	// VCO reset flyback & Q8 square waveshaper RC constants
 	const sawSlewCoefficient = approach(1 / (2 * Math.PI * 18000))
@@ -101,6 +127,7 @@ export default function registerTB303Processor(moduleId, definitions) {
 			this.active = null
 			this.voiceChannel = 0
 			this.gate = false
+			this.hasPlayed = false
 			this.sliding = false
 			this.accented = false
 			this.pitch = 36
@@ -114,6 +141,7 @@ export default function registerTB303Processor(moduleId, definitions) {
 			this.megAttacking = false
 			this.volumeEnvelope = 0
 			this.volumePeak = 0
+			this.vcaDipSamples = 0
 			this.accentVca = 0
 			this.accentCapacitor = 0
 			this.prevVca = 0
@@ -179,15 +207,23 @@ export default function registerTB303Processor(moduleId, definitions) {
 				return
 			}
 			this.voiceChannel = note.channel
-			this.targetPitch = note.note + this.bend[note.channel]
+			this.targetPitch =
+				note.note + dacOffsetSemitones(note.note) + this.bend[note.channel]
 			this.sliding = tie || !!this.portamento[note.channel]
-			if (!this.sliding) {
+			// Only snap on the very first note after reset; thereafter C35 charges
+			// continuously (fast ~120 us via IC12 CD4066 when not sliding, RC glide when sliding).
+			if (!this.hasPlayed) {
 				this.pitch = this.targetPitch
+				this.hasPlayed = true
 			}
 			this.accented = note.velocity >= 100
 			if (!tie) {
 				this.megAttacking = true
 				this.volumePeak = 1
+				// C42/Q31 rapid-retrigger dip separates tightly spaced non-slid notes
+				if (this.volumeEnvelope > 0.08) {
+					this.vcaDipSamples = Math.round(0.0011 * internalRate)
+				}
 			}
 			this.gate = true
 		}
@@ -206,8 +242,10 @@ export default function registerTB303Processor(moduleId, definitions) {
 		}
 		_silence() {
 			this.gate = false
+			this.hasPlayed = false
 			this.megAttacking = false
 			this.mainEnvelope = this.volumeEnvelope = this.volumePeak = 0
+			this.vcaDipSamples = 0
 			this.accentCapacitor = this.accentVca = 0
 			this.prevVca = this.vcaClickState = 0
 			this.sawState = this.q8Slew = this.q8Droop = 0
@@ -254,7 +292,10 @@ export default function registerTB303Processor(moduleId, definitions) {
 			} else if (kind === 0xe0) {
 				this.bend[channel] = (((number | (value << 7)) - 8192) / 8192) * 2
 				if (this.active?.channel === channel) {
-					this.targetPitch = this.active.note + this.bend[channel]
+					this.targetPitch =
+						this.active.note +
+						dacOffsetSemitones(this.active.note) +
+						this.bend[channel]
 				}
 			} else if (kind === 0xb0) {
 				if (number === 64) {
@@ -276,28 +317,32 @@ export default function registerTB303Processor(moduleId, definitions) {
 						this._select(this.held[this.held.length - 1] ?? null, true)
 					}
 					if (this.active?.channel === channel) {
-						this.targetPitch = this.active.note
+						this.targetPitch =
+							this.active.note + dacOffsetSemitones(this.active.note)
 					}
 				}
 			}
 		}
 		_accentSweep(source, resonance) {
-			// D24 (1N4148, ~0.55V forward drop), R46=47k, second gang of VR4=50k,
-			// C13=1uF, and R72=100k to Q10/filter-current summing node.
-			// D24 disconnects on discharge; C13 retains charge across consecutive accents.
-			const diodeSource = Math.max(0, source - 0.05)
-			const ra = 47000 + 50000 * resonance
-			const rb = 50000 * (1 - resonance)
+			// D24 (1N4148, ~0.55V drop), R46=47k, second gang of VR4=50k (progressive
+			// upper-half wiper taper), C13=1uF, and R72=100k into Q10 base (~0.6V knee).
+			// D24 disconnects on discharge; C13 retains charge across consecutive accents,
+			// while Q10's base knee cuts the tail cleanly once C13 falls below threshold.
+			const diodeSource = Math.max(0, source - D24_THRESHOLD)
+			const vr4b = resonance * (0.6 + 0.4 * resonance)
+			const ra = 47000 + 50000 * vr4b
+			const rb = 50000 * (1 - vr4b)
 			const load = 100000
 			const nodeVoltage = (this.accentCapacitor * load) / (load + rb)
 			const conducting = diodeSource > nodeVoltage
 			const target = conducting ? (diodeSource * load) / (ra + load) : 0
 			const resistance = rb + (conducting ? (ra * load) / (ra + load) : load)
 			this.accentCapacitor += (target - this.accentCapacitor) * fastApproach(resistance * 1e-6)
-			return conducting
+			const rawOut = conducting
 				? (diodeSource * rb * load + this.accentCapacitor * ra * load) /
 						(ra * rb + ra * load + rb * load)
 				: nodeVoltage
+			return Math.max(0, rawOut - Q10_THRESHOLD)
 		}
 		_oscillatorSample(hz, waveform) {
 			// Subtle thermal analog VCO drift (~±0.35 cents)
@@ -445,7 +490,7 @@ export default function registerTB303Processor(moduleId, definitions) {
 			const depth = (low + position * (high - low)) * (1 + 0.25 * devilFish)
 			const offset = 0.048292930943553 * position + 0.294391201442418
 			const baseCutoff = cutoff * 2 ** (devilFish * 0.7 * (position - 0.5))
-			const hz = baseCutoff * 2 ** (depth * (envelope - offset) + 15.5 * sweep)
+			const hz = baseCutoff * 2 ** (depth * (envelope - offset) + 17.5 * sweep)
 			return Math.min(internalRate * 0.14, Math.max(15, hz))
 		}
 		_resonance(value) {
@@ -528,14 +573,22 @@ export default function registerTB303Processor(moduleId, definitions) {
 						const value = values.length === 1 ? values[0] : values[i]
 						c[id] += (value - c[id]) * controlCoefficient
 					}
-					// RC slide: 60 ms stock slideTime maps to exact 22 ms C35/100k tau (~93% in 60 ms).
-					const slideCoeff = this.sliding
-						? fastApproach(Math.max(0.002, c.slideTime * 0.3667))
-						: 1
+					// Continuous C35 slide CV: fast ~120 us IC12 (CD4066) settling when not
+					// sliding, or voltage- and direction-dependent RC glide when sliding.
+					let slideCoeff = fastSlideCoefficient
+					if (this.sliding) {
+						const vNorm = Math.max(0, Math.min(4, (this.pitch - 24) / 12))
+						const cvFactor = 1 + 0.08 * Math.sin(Math.PI * (vNorm / 4))
+						const dirFactor = this.targetPitch >= this.pitch ? 1.04 : 0.96
+						const slideTau =
+							Math.max(0.002, c.slideTime * 0.3667) * cvFactor * dirFactor
+						slideCoeff = fastApproach(slideTau)
+					}
 					this.pitch += (this.targetPitch - this.pitch) * slideCoeff
 					const hz = 440 * 2 ** ((this.pitch - 69 + c.tuning / 100) / 12)
 					const oscillator = this._oscillatorSample(hz, c.waveform)
-					// MEG: smooth ~3.4 ms RC attack (C42), then exponential decay to 10%.
+					// MEG: smooth ~3.4 ms RC attack (C42), then exponential decay with
+					// finite semiconductor Vbe floor so fast 16th-note tails snap shut cleanly.
 					if (this.megAttacking) {
 						this.mainEnvelope += (1.08 - this.mainEnvelope) * megAttackCoefficient
 						if (this.mainEnvelope >= 1) {
@@ -544,11 +597,20 @@ export default function registerTB303Processor(moduleId, definitions) {
 						}
 					} else {
 						const decay = this.accented ? c.accentDecay : c.decay
-						this.mainEnvelope *= Math.exp((-Math.LN10 * dt) / decay)
+						const decayFactor = Math.exp((-Math.LN10 * dt) / decay)
+						this.mainEnvelope = Math.max(
+							0,
+							(this.mainEnvelope - MEG_VBE_FLOOR) * decayFactor + MEG_VBE_FLOOR
+						)
 					}
 					this.volumePeak *= this.gate ? volumeDecay : releaseCoefficient
-					this.volumeEnvelope +=
-						(this.volumePeak - this.volumeEnvelope) * vegAttackCoefficient
+					if (this.vcaDipSamples > 0) {
+						this.vcaDipSamples--
+						this.volumeEnvelope += (0.08 - this.volumeEnvelope) * vcaDipCoefficient
+					} else {
+						this.volumeEnvelope +=
+							(this.volumePeak - this.volumeEnvelope) * vegAttackCoefficient
+					}
 					const accentSource = this.accented ? this.mainEnvelope * c.accent : 0
 					this.accentVca += (accentSource - this.accentVca) * accentCoefficient
 					const sweep = this._accentSweep(accentSource, c.resonance)
@@ -567,8 +629,9 @@ export default function registerTB303Processor(moduleId, definitions) {
 						c.overdrive,
 						devilFish
 					)
-					// BA662 VCA: sums VEG + smoothed accent + subtle attack CV thump.
-					const vca = 0.55 * this.volumeEnvelope + 1.05 * this.accentVca
+					// BA662 VCA: ~0.6V control-pin knee, VEG + smoothed accent + attack thump.
+					const vcaRaw = 0.55 * this.volumeEnvelope + 1.05 * this.accentVca
+					const vca = ba662Control(vcaRaw)
 					const vcaRise = Math.max(0, vca - this.prevVca) * internalRate * 0.00009
 					this.prevVca = vca
 					this.vcaClickState += (vcaRise - this.vcaClickState) * vcaClickCoefficient

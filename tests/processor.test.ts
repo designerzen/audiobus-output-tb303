@@ -318,4 +318,85 @@ describe("TB-303 WAM authentic DSP", () => {
 			expect(rms(audio)).toBeGreaterThan(0.05)
 		}
 	})
+
+	it("settles non-slid pitch continuously via IC12 CD4066 and exhibits asymmetric upward/downward slides", () => {
+		const proc = createProcessor({ slideTime: 0.06 })
+		// First note snaps immediately
+		proc._onMidi({ bytes: [0x90, 36, 80] })
+		renderSamples(proc, 128)
+		proc._onMidi({ bytes: [0x80, 36, 0] })
+		renderSamples(proc, 64)
+		// Non-slid jump to C3 (48): after 2 output samples (~42 us), C35 is mid-settling, not teleported
+		proc._onMidi({ bytes: [0x90, 48, 80] })
+		renderSamples(proc, 2)
+		expect(proc.pitch).toBeGreaterThan(37)
+		expect(proc.pitch).toBeLessThan(47.5)
+		// Settles completely within 1.5 ms
+		renderSamples(proc, 80)
+		expect(Math.abs(proc.pitch - proc.targetPitch)).toBeLessThan(0.01)
+
+		// Compare upward vs downward 1-octave slide progress at 25 ms
+		const up = createProcessor({ slideTime: 0.06 })
+		up._onMidi({ bytes: [0x90, 36, 80] })
+		renderSamples(up, 128)
+		up._onMidi({ bytes: [0x90, 48, 80] })
+		renderSamples(up, Math.round(0.025 * SAMPLE_RATE))
+		const upFrac = (up.pitch - 36) / 12
+
+		const down = createProcessor({ slideTime: 0.06 })
+		down._onMidi({ bytes: [0x90, 48, 80] })
+		renderSamples(down, 128)
+		down._onMidi({ bytes: [0x90, 36, 80] })
+		renderSamples(down, Math.round(0.025 * SAMPLE_RATE))
+		const downFrac = (48 - down.pitch) / 12
+
+		expect(upFrac).toBeGreaterThan(0.5)
+		expect(downFrac).toBeGreaterThan(upFrac)
+	})
+
+	it("applies D24+Q10 diode thresholds in the gimmick sweep and snaps MEG tail via C42 Vbe floor", () => {
+		const proc = createProcessor({ resonance: 0.8, accent: 0.04 })
+		// Tiny accent below D24+Q10 knee should produce zero gimmick sweep
+		let maxTinySweep = 0
+		for (let i = 0; i < 400; i++) {
+			maxTinySweep = Math.max(maxTinySweep, proc._accentSweep(0.04, 0.8))
+		}
+		expect(maxTinySweep).toBe(0)
+
+		// After a strong accent pulse, sweep cuts off cleanly to exact 0 once C13 falls below Q10 knee
+		for (let i = 0; i < 4000; i++) {
+			proc._accentSweep(1.0, 0.85)
+		}
+		let tailSweep = 1
+		for (let i = 0; i < Math.round(0.6 * SAMPLE_RATE * 4); i++) {
+			tailSweep = proc._accentSweep(0, 0.85)
+		}
+		expect(tailSweep).toBe(0)
+
+		// C42 Vbe floor closes MEG cleanly to exact 0 in finite time
+		const envProc = createProcessor({ decay: 0.2 })
+		envProc._onMidi({ bytes: [0x90, 36, 80] })
+		renderSamples(envProc, Math.round(0.5 * SAMPLE_RATE))
+		expect(envProc.mainEnvelope).toBe(0)
+	})
+
+	it("produces a C42/Q31 retrigger VCA dip on rapid non-slid notes but stays smooth across ties", () => {
+		const retrigger = createProcessor({ volume: 1 })
+		retrigger._onMidi({ bytes: [0x90, 36, 80] })
+		renderSamples(retrigger, Math.round(0.02 * SAMPLE_RATE))
+		const before = retrigger.volumeEnvelope
+		retrigger._onMidi({ bytes: [0x80, 36, 0] })
+		retrigger._onMidi({ bytes: [0x90, 40, 80] })
+		renderSamples(retrigger, Math.round(0.001 * SAMPLE_RATE))
+		expect(retrigger.volumeEnvelope).toBeLessThan(before - 0.1)
+
+		const tied = createProcessor({ volume: 1 })
+		tied._onMidi({ bytes: [0x90, 36, 80] })
+		renderSamples(tied, Math.round(0.02 * SAMPLE_RATE))
+		const tiedBefore = tied.volumeEnvelope
+		// Overlapping note-on = slide tie -> no retrigger dip
+		tied._onMidi({ bytes: [0x90, 40, 80] })
+		renderSamples(tied, Math.round(0.001 * SAMPLE_RATE))
+		expect(tied.volumeEnvelope).toBeGreaterThan(tiedBefore - 0.02)
+	})
 })

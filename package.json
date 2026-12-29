@@ -1,6 +1,6 @@
 {
 	"name": "audiobus-output-tb303",
-	"version": "2.0.0",
+	"version": "2.1.0",
 	"description": "Authentic TB-303 Web Audio Module (WAM2) synthesizer with Q8 waveshaper, C18/C19 nonlinear diode ladder, Devil Fish mods, gimmick accents, acid overdrive, and interactive silver-face GUI",
 	"license": "GPL-3.0-or-later",
 	"type": "module",

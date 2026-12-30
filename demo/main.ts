@@ -23,10 +23,11 @@ let analyser: AnalyserNode | null = null
 let bootPromise: Promise<void> | null = null
 
 let playing = false
-let bpm = 132
+let bpm = ACID_PATTERNS[0].bpm
 let swing = 0
 let currentStep = 0
 let nextStepTime = 0
+let heldSeqNote: number | null = null
 let schedulerTimer: number | null = null
 let scopeSpectrum = false
 let baseOctave = 2
@@ -129,10 +130,22 @@ function scheduleStep(stepIndex: number, when: number): void {
 	if (step.gate) {
 		const midi = BASE_MIDI_C2 + step.note + step.octave * 12
 		const velocity = step.accent ? 120 : 80
-		// Hardware TB-303: ~50% gate on normal steps, overlapping legato (>100%) on slides!
-		const gateDuration = step.slide ? duration * 1.08 : duration * 0.52
+		const prevHeld = heldSeqNote
+		// Send new note-on while any previous slid note is still held so tie=true
+		// triggers C35 glide without resetting MEG/VEG; release different old pitch right after.
 		sendMidi([0x90, midi, velocity], when)
-		sendMidi([0x80, midi, 0], when + gateDuration)
+		if (prevHeld !== null && prevHeld !== midi) {
+			sendMidi([0x80, prevHeld, 0], when + 0.002)
+		}
+		if (step.slide) {
+			heldSeqNote = midi
+		} else {
+			sendMidi([0x80, midi, 0], when + duration * 0.52)
+			heldSeqNote = null
+		}
+	} else if (heldSeqNote !== null) {
+		sendMidi([0x80, heldSeqNote, 0], when)
+		heldSeqNote = null
 	}
 	const delayMs = Math.max(0, (when - (context?.currentTime ?? when)) * 1000)
 	window.setTimeout(() => highlightStep(stepIndex), delayMs)
@@ -157,6 +170,7 @@ async function togglePlay(): Promise<void> {
 			window.clearInterval(schedulerTimer)
 			schedulerTimer = null
 		}
+		heldSeqNote = null
 		sendMidi([0xb0, 123, 0])
 		highlightStep(-1)
 		playBtn.textContent = "Play Pattern"
@@ -533,6 +547,8 @@ octUpBtn.addEventListener("click", () => {
 	octLabel.textContent = `C${baseOctave}`
 })
 
+bpmInput.value = String(bpm)
+bpmOut.textContent = String(bpm)
 renderStepGrid()
 buildKeyboard()
 // Mount the WAM2 synth automatically if user clicks anywhere inside the synth mount

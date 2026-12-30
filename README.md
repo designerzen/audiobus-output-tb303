@@ -12,11 +12,11 @@ Built to capture the physical behavior of a real Roland TB-303 rather than a gen
 - **IC12 (CD4066) / C35 Continuous Slide Circuit:** Pitch CV evolves continuously on capacitor C35—fast ~120 µs CD4066 settling on non-slid notes, and voltage- and direction-dependent exponential RC glide on tied notes (60 ms stock, 20–360 ms Devil Fish) with no envelope reset.
 - **C18/C19 Nonlinear Diode Ladder (4× Oversampled):** Models bidirectional interstage loading with the real capacitor ratio (`C18 = 0.018 µF`, `C19 = C24 = C26 = 0.033 µF`), trapezoidal integration + bounded Newton-Raphson feedback solver, subtle Q12/Q13 differential-pair asymmetry, Stinchcombe's RC coupling pole/zero network (C17 placed physically before the nonlinear core), and a 127-tap Blackman-windowed sinc decimator.
 - **Stock vs. Devil Fish Filter Modes:**
-  - **Stock:** Authentic non-self-oscillating resonance ceiling (`k_max = 17.2` right below the feedback-shifted threshold) and tight ~92 Hz C17 bass coupling.
+  - **Stock:** Authentic razor-edge resonance ceiling (`k_max = 18.1` — wet, shrieking acid squelch from 1–5 kHz without breaking into pure bass self-oscillation) and tight ~92 Hz C17 bass coupling.
   - **Devil Fish:** Extended cutoff/EnvMod range, screaming self-oscillation (`k_max = 24.5`), deeper ~28.6 Hz bass coupling, and pre-filter **VCF Overdrive** (R62 mod).
 - **D24 / R46 / VR4B (50 kΩ) / C13 / R72 / Q10 Gimmick Accent Sweep:** Models the dual-gang resonance/accent RC network with progressive upper-half VR4B taper, D24 forward drop, Q10 base conduction knee (~0.6 V) for clean accent tails, and inter-note C13 charge accumulation across consecutive accented 16th notes.
 - **Analog C42 MEG & BA662 VCA:** Smooth ~3.4 ms exponential filter-envelope RC attack with finite semiconductor Vbe discharge floor, BA662A ~0.6 V control-pin turn-on knee, C42/Q31 rapid-retrigger dip for tight 16th-note separation, subtle attack CV thump, and warm asymmetric OTA saturation on hot accented peaks.
-- **4× Oversampled Acid Distortion & Delay:** True-bypass at 0, with **Overdrive** (Boss OD-1/SD-1 / Mackie style), **Diode** (Boss DS-1 / ProCo RAT hard silicon/LED clipping), **Foldback** (legacy wavefolder), post-clipping **Tone** filter, and fractional stereo delay.
+- **4× Oversampled Acid Distortion & Delay:** True-bypass at 0, with **Overdrive** (Boss OD-1/SD-1 warm drive), **Diode** (Boss DS-1 / ProCo RAT hard silicon/LED clipping), **Foldback** (legacy wavefolder), **Mackie** (CR-1604 console preamp op-amp rail overdrive with presence emphasis and rail sag, modelled on Josh Wink's *Higher State of Consciousness* chain), post-clipping **Tone** filter, and fractional stereo delay.
 
 ## Installation
 
@@ -89,7 +89,7 @@ All parameters default to **stock Roland TB-303** calibration out of the box:
 | | `decay` | 0.2 .. 2.5 s | `0.45` | Normal MEG decay time to 10% |
 | | `accent` | 0 .. 1 | `0.65` | Accent gimmick sweep & VCA boost amount |
 | | `accentDecay` | 0.06 .. 0.6 s | `0.2` | Accented MEG decay time (200 ms stock, variable Devil Fish) |
-| **Distortion** | `distMode` | `0` Overdrive, `1` Diode, `2` Foldback | `0` | 4× oversampled acid pedal distortion |
+| **Distortion** | `distMode` | `0` Overdrive, `1` Diode, `2` Foldback, `3` Mackie | `0` | 4× oversampled acid pedal & CR-1604 console overdrive |
 | | `threshold` | 0 .. 1 | `0` | Drive amount (`0` = true bypass) |
 | | `shape` | 0 .. 1 | `0.5` | Clipping asymmetry / foldback shape |
 | | `tone` | 0 .. 1 | `0.65` | Post-distortion tone filter (700 Hz – 16 kHz) |

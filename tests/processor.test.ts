@@ -296,8 +296,8 @@ describe("TB-303 WAM authentic DSP", () => {
 		expect(longAcc.mainEnvelope).toBeGreaterThan(shortAcc.mainEnvelope * 2.5)
 	})
 
-	it("stays finite and bounded across overdrive and all three distortion modes", () => {
-		for (const distMode of [0, 1, 2]) {
+	it("stays finite and bounded across overdrive and all four distortion modes", () => {
+		for (const distMode of [0, 1, 2, 3]) {
 			const proc = createProcessor({
 				filterMode: 1,
 				overdrive: 1,

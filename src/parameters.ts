@@ -44,8 +44,8 @@ export const TB303_PARAMETERS = {
 		type: "choice",
 		defaultValue: 0,
 		minValue: 0,
-		maxValue: 2,
-		choices: ["Overdrive", "Diode", "Foldback"]
+		maxValue: 3,
+		choices: ["Overdrive", "Diode", "Foldback", "Mackie"]
 	},
 	threshold: { label: "Distortion", defaultValue: 0, minValue: 0, maxValue: 1 },
 	shape: { label: "Asymmetry", defaultValue: 0.5, minValue: 0, maxValue: 1 },
@@ -74,7 +74,7 @@ export const TB303_DESCRIPTOR = {
 	vendor: "Harmoneasy",
 	description:
 		"Authentic TB-303 virtual analogue bass synthesizer with Q8 waveshaper, nonlinear diode ladder, Devil Fish mods, RC slide and gimmick accents, acid overdrive and delay",
-	version: "2.1.0",
+	version: "2.2.0",
 	apiVersion: "2.0.0",
 	keywords: ["303", "acid", "bass", "monophonic", "devil fish"],
 	category: ["Instrument"],

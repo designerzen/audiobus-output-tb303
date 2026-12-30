@@ -84,6 +84,10 @@ export default function registerTB303Processor(moduleId, definitions) {
 	const q8DroopCoefficient = approach(1 / (2 * Math.PI * 28))
 	const vcaClickCoefficient = approach(0.00014)
 	const distPreCoefficient = approach(1 / (2 * Math.PI * 200))
+	const mackieSubCoefficient = approach(1 / (2 * Math.PI * 48))
+	const mackiePresCoefficient = approach(1 / (2 * Math.PI * 1400))
+	const mackieSagAttack = approach(0.002)
+	const mackieSagRelease = approach(0.045)
 	const distDcCoefficient = approach(1 / (2 * Math.PI * 15))
 
 	// Exact C18=0.018uF, C19=C24=C26=0.033uF diode ladder ratios
@@ -147,6 +151,9 @@ export default function registerTB303Processor(moduleId, definitions) {
 			this.prevVca = 0
 			this.vcaClickState = 0
 			this.distPreLow = 0
+			this.mackieSubLow = 0
+			this.mackiePresLow = 0
+			this.mackieSagEnv = 0
 			this.distToneState = 0
 			this.distDcState = 0
 			this.state = new Float64Array(4)
@@ -249,7 +256,8 @@ export default function registerTB303Processor(moduleId, definitions) {
 			this.accentCapacitor = this.accentVca = 0
 			this.prevVca = this.vcaClickState = 0
 			this.sawState = this.q8Slew = this.q8Droop = 0
-			this.distPreLow = this.distToneState = this.distDcState = 0
+			this.distPreLow = this.mackieSubLow = this.mackiePresLow = this.mackieSagEnv = 0
+			this.distToneState = this.distDcState = 0
 			this.state.fill(0)
 			this.solution.fill(0)
 			this.history.fill(0)
@@ -390,10 +398,10 @@ export default function registerTB303Processor(moduleId, definitions) {
 			for (const f of this.feedbackCoupling) {
 				feedbackB = (1 + f.mix * f.g) * feedbackB + f.mix * (1 - f.g) * f.state
 			}
-			// Stock TB-303 sits right on the threshold below self-oscillation across
-			// bass/mids (17.2 vs ~17.6-27 with feedback HPF phase lead);
-			// Devil Fish pushes to 24.5 for screaming mid/high self-oscillation.
-			const kMax = 17.2 + 7.3 * devilFish
+			// Stock TB-303 sits on the razor's edge below self-oscillation across
+			// bass/mids (18.1 vs ~19.3-27 with feedback HPF phase lead) for that
+			// wet, shrieking acid squelch; Devil Fish pushes to 24.5 for full whistle.
+			const kMax = 18.1 + 6.4 * devilFish
 			const k = kMax * resonance
 			const h =
 				Math.tan(
@@ -523,7 +531,7 @@ export default function registerTB303Processor(moduleId, definitions) {
 				const xa = x * asym
 				const ax = Math.abs(xa)
 				out = (xa / (1 + ax ** 2.4) ** (1 / 2.4)) * 0.92
-			} else {
+			} else if (mode < 2.5) {
 				// Mode 2: Legacy foldback wavefolder
 				const threshold = 1 - 0.9 * amount
 				if (Math.abs(sample) > threshold) {
@@ -538,6 +546,28 @@ export default function registerTB303Processor(moduleId, definitions) {
 						) - threshold
 				}
 				out /= threshold
+			} else {
+				// Mode 3: Mackie CR-1604 console preamp overdrive (Higher State of Consciousness).
+				// Keeps bass fundamental intact to intermodulate ("rip") against the resonant
+				// peak, boosts upper-mid presence into hard asymmetric op-amp rail clipping
+				// with subtle power-rail sag.
+				this.mackieSubLow += (sample - this.mackieSubLow) * mackieSubCoefficient
+				const tight = sample - this.mackieSubLow
+				this.mackiePresLow += (tight - this.mackiePresLow) * mackiePresCoefficient
+				const highPres = tight - this.mackiePresLow
+				const eqSignal = tight + highPres * (0.55 + 0.95 * shape)
+				const drive = 1 + 68 * amount * amount
+				const railInput = eqSignal * drive
+				const absIn = Math.abs(railInput)
+				const sagCoeff = absIn > this.mackieSagEnv ? mackieSagAttack : mackieSagRelease
+				this.mackieSagEnv += (Math.min(8, absIn) - this.mackieSagEnv) * sagCoeff
+				const sag = 1 / (1 + 0.08 * this.mackieSagEnv)
+				const biased = railInput * sag + 0.08 * shape
+				const asym = biased >= 0 ? 1 : 0.92
+				const x = biased * asym
+				const ax = Math.abs(x)
+				// Hard-kneed op-amp rail saturation (p = 4)
+				out = (x / (1 + ax * ax * ax * ax) ** 0.25) * 0.94
 			}
 			// Post-clipping analog tone LPF (700 Hz - 16 kHz) + DC blocker for asymmetry.
 			const toneHz = 700 * (16000 / 700) ** tone

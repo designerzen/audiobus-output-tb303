@@ -34,6 +34,29 @@ export const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A",
 
 export const ACID_PATTERNS: AcidPattern[] = [
 	{
+		name: "Higher State of Consciousness",
+		bpm: 126,
+		steps: [
+			// Iconic Josh Wink 1995 G / B / octave-down chained-slide acid pattern
+			s(7, 0, true, true, true),
+			s(7, 0, true, false, true),
+			s(7, -1, true, false, true),
+			s(7, 0, true, true, false),
+			rest(),
+			s(7, -1, true, true, true),
+			s(11, 0, true, false, false),
+			rest(),
+			s(11, 0, true, true, false),
+			s(7, 0, true, false, true),
+			s(7, -1, true, true, true),
+			s(11, 0, true, false, false),
+			s(7, 0, true, true, false),
+			s(7, 0, true, false, false),
+			rest(),
+			s(11, 0, true, true, false)
+		]
+	},
+	{
 		name: "Acid Tracks (Classic)",
 		bpm: 126,
 		steps: [
@@ -75,28 +98,6 @@ export const ACID_PATTERNS: AcidPattern[] = [
 			s(0, 0, true, false, true),
 			s(9, -1, true, true, false),
 			s(7, -1, true, false, true)
-		]
-	},
-	{
-		name: "Higher State",
-		bpm: 138,
-		steps: [
-			s(5, 0, true, true, false),
-			s(5, 0, true, false, true),
-			s(5, 1, true, true, false),
-			s(8, 0, true, false, false),
-			s(5, 0, true, false, true),
-			s(3, 0, true, true, false),
-			s(5, 0, true, false, false),
-			s(10, 0, true, true, true),
-			s(0, 1, true, true, false),
-			rest(),
-			s(5, 0, true, false, true),
-			s(8, 0, true, true, false),
-			s(5, 1, true, true, true),
-			s(3, 1, true, false, false),
-			s(0, 1, true, true, true),
-			s(8, 0, true, false, false)
 		]
 	},
 	{
@@ -168,6 +169,28 @@ export const ACID_PATTERNS: AcidPattern[] = [
 ]
 
 export const ACID_PATCHES: AcidPatch[] = [
+	{
+		name: "Higher State (Mackie CR-1604)",
+		values: {
+			waveform: 1,
+			tuning: 0,
+			slideTime: 0.06,
+			filterMode: 0,
+			cutoff: 540,
+			resonance: 0.96,
+			overdrive: 0.14,
+			envMod: 0.78,
+			decay: 0.72,
+			accent: 0.9,
+			accentDecay: 0.2,
+			distMode: 3,
+			threshold: 0.72,
+			shape: 0.65,
+			tone: 0.74,
+			delaySend: 0,
+			delayFeedback: 0
+		}
+	},
 	{
 		name: "Stock Acid Saw",
 		values: {

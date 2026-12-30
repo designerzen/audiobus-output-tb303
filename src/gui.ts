@@ -85,7 +85,7 @@ function coupling(sections: number[], omega: number): { gain: number; phase: num
 function responsePath(cutoff: number, resonance: number, filterMode: number): string {
 	const devilFish = Math.max(0, Math.min(1, filterMode))
 	const r = -Math.expm1(-2.8 * resonance) / -Math.expm1(-2.8)
-	const k = (17.2 + 7.3 * devilFish) * r
+	const k = (18.1 + 6.4 * devilFish) * r
 	const c17Pole = 578.1 * (1 - devilFish) + 180 * devilFish
 	const inputSections = [c17Pole, 0, ...BASE_INPUT_COUPLING]
 	const points: string[] = []
@@ -142,7 +142,7 @@ function distortPath(amount: number, shape: number, mode: number): string {
 				const asym = s >= 0 ? 1 : 1 - 0.45 * shape
 				const sa = s * asym
 				sample = (sa / (1 + Math.abs(sa) ** 2.4) ** (1 / 2.4)) * 0.92
-			} else {
+			} else if (mode < 2.5) {
 				const threshold = 1 - 0.9 * amount
 				if (Math.abs(sample) > threshold) {
 					const mixed = (1 - shape) * Math.sign(sample) * threshold + shape * sample
@@ -151,6 +151,12 @@ function distortPath(amount: number, shape: number, mode: number): string {
 						threshold
 				}
 				sample /= threshold
+			} else {
+				const drive = 1 + 68 * amount * amount
+				const biased = sample * drive + 0.08 * shape
+				const s = biased * (biased >= 0 ? 1 : 0.92)
+				const a = Math.abs(s)
+				sample = (s / (1 + a * a * a * a) ** 0.25) * 0.94
 			}
 		}
 		points.push(scopePoint(x, mid - Math.max(-1, Math.min(1, sample)) * amp))

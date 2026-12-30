@@ -59,11 +59,17 @@ export default function registerTB303Processor(moduleId, definitions) {
 	const MEG_VBE_FLOOR = -0.025 // C42 finite Vbe discharge asymptote
 	const D24_THRESHOLD = 0.05 // D24 ~0.55V forward drop
 	const Q10_THRESHOLD = 0.035 // Q10 base ~0.45-0.6V conduction knee on R72
+	const ACCENT_SWEEP_OCTAVES = 9
 	const BA662_KNEE = 0.025 // BA662A ~0.6V control-pin turn-on threshold
 	const ba662Control = (v) => {
 		const shifted = v - BA662_KNEE
 		const raw = 0.5 * (shifted + Math.hypot(shifted, 0.012))
 		return Math.max(0, raw - 0.0014)
+	}
+	const OUTPUT_GAIN = 2.6
+	const softLimit = (x) => {
+		const over = Math.abs(x) - 0.6
+		return over <= 0 ? x : Math.sign(x) * (0.6 + 0.4 * Math.tanh(over / 0.4))
 	}
 	// 6-bit R-2R pitch DAC resistor-ladder tolerance (~±1.1 cents deterministic per-note character)
 	const dacBitErrors = [0.12, -0.18, 0.25, -0.35, 0.48, -0.62]
@@ -481,7 +487,8 @@ export default function registerTB303Processor(moduleId, definitions) {
 				output = tick(f, output)
 			}
 			// Gentle resonance passband makeup and overdrive level trim.
-			const resMakeup = 1 + 2.0 * resonance
+			// The extended range can self-oscillate, which is far louder, so it gets less near the top.
+			const resMakeup = 1 + (2 - 1.6 * devilFish * resonance ** 8) * resonance
 			const driveMakeup = 1 / (1 + 0.45 * overdrive)
 			return output * resMakeup * driveMakeup
 		}
@@ -498,8 +505,13 @@ export default function registerTB303Processor(moduleId, definitions) {
 			const depth = (low + position * (high - low)) * (1 + 0.25 * devilFish)
 			const offset = 0.048292930943553 * position + 0.294391201442418
 			const baseCutoff = cutoff * 2 ** (devilFish * 0.7 * (position - 0.5))
-			const hz = baseCutoff * 2 ** (depth * (envelope - offset) + 17.5 * sweep)
-			return Math.min(internalRate * 0.14, Math.max(15, hz))
+			// One accent opens the filter by roughly an octave and a run of them by about two.
+			const hz = baseCutoff * 2 ** (depth * (envelope - offset) + ACCENT_SWEEP_OCTAVES * sweep)
+			// The expo converter runs out of current, so stacked accents lean into a ceiling
+			// where the resonance is still heard instead of sweeping past hearing.
+			const ceiling = 7500 * (1 + 0.8 * devilFish)
+			const limited = hz / Math.sqrt(1 + (hz / ceiling) ** 2)
+			return Math.min(internalRate * 0.14, Math.max(15, limited))
 		}
 		_resonance(value) {
 			return -Math.expm1(-2.8 * value) / -Math.expm1(-2.8)
@@ -513,7 +525,7 @@ export default function registerTB303Processor(moduleId, definitions) {
 			let out = sample
 			if (mode < 0.5) {
 				// Mode 0: Warm asymmetric acid overdrive (Boss OD-1 / SD-1 / Mackie style)
-				const drive = 1 + 16 * amount * amount
+				const drive = 1 + 12 * amount * amount
 				const focused = sample - 0.45 * this.distPreLow
 				const x = focused * drive
 				const negScale = 1 - 0.5 * shape
@@ -524,7 +536,7 @@ export default function registerTB303Processor(moduleId, definitions) {
 				out *= 0.9 / (1 + 0.15 * amount)
 			} else if (mode < 1.5) {
 				// Mode 1: Hard silicon/LED diode acid clipping (Boss DS-1 / ProCo RAT style)
-				const drive = 1 + 42 * amount * amount
+				const drive = 1 + 26 * amount * amount
 				const focused = sample - 0.65 * this.distPreLow
 				const x = focused * drive
 				const asym = x >= 0 ? 1 : 1 - 0.45 * shape
@@ -556,7 +568,7 @@ export default function registerTB303Processor(moduleId, definitions) {
 				this.mackiePresLow += (tight - this.mackiePresLow) * mackiePresCoefficient
 				const highPres = tight - this.mackiePresLow
 				const eqSignal = tight + highPres * (0.55 + 0.95 * shape)
-				const drive = 1 + 68 * amount * amount
+				const drive = 1 + 30 * amount * amount
 				const railInput = eqSignal * drive
 				const absIn = Math.abs(railInput)
 				const sagCoeff = absIn > this.mackieSagEnv ? mackieSagAttack : mackieSagRelease
@@ -567,14 +579,15 @@ export default function registerTB303Processor(moduleId, definitions) {
 				const x = biased * asym
 				const ax = Math.abs(x)
 				// Hard-kneed op-amp rail saturation (p = 4)
-				out = (x / (1 + ax * ax * ax * ax) ** 0.25) * 0.94
+				out = (x / (1 + ax * ax * ax * ax) ** 0.25) * 0.66
 			}
 			// Post-clipping analog tone LPF (700 Hz - 16 kHz) + DC blocker for asymmetry.
 			const toneHz = 700 * (16000 / 700) ** tone
 			const toneCoeff = fastApproach(1 / (2 * Math.PI * toneHz))
 			this.distToneState += (out - this.distToneState) * toneCoeff
 			this.distDcState += (this.distToneState - this.distDcState) * distDcCoefficient
-			return this.distToneState - this.distDcState
+			// Trim what the drive adds, so turning it up changes the tone more than the level.
+			return (this.distToneState - this.distDcState) / (1 + 2.6 * amount)
 		}
 		_delaySample(sample, controls) {
 			const length = this.delayBuffer.length
@@ -686,7 +699,8 @@ export default function registerTB303Processor(moduleId, definitions) {
 				for (let tap = 0; tap < this.fir.length; tap++) {
 					sample += this.fir[tap] * this.history[(this.historyPosition - 1 - tap) & 127]
 				}
-				sample = Math.max(-1, Math.min(1, this._delaySample(sample, c) * c.volume))
+				// Round off only the hottest accent peaks; everything below 0.6 passes untouched.
+				sample = softLimit(this._delaySample(sample, c) * c.volume * OUTPUT_GAIN)
 				for (const channel of channels) {
 					channel[i] = sample
 				}

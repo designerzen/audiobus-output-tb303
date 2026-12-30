@@ -81,7 +81,7 @@ export const TB303_DESCRIPTOR = {
 	vendor: "Harmoneasy",
 	description:
 		"Authentic TB-303 virtual analogue bass synthesizer with Q8 waveshaper, nonlinear diode ladder, Devil Fish mods, RC slide and gimmick accents, acid overdrive and delay",
-	version: "2.3.0",
+	version: "2.4.0",
 	apiVersion: "2.0.0",
 	keywords: ["303", "acid", "bass", "monophonic", "devil fish"],
 	category: ["Instrument"],

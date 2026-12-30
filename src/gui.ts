@@ -44,7 +44,8 @@ function envelopeCutoff({ cutoff, envMod, filterMode }: Values, envelope: number
 	const depth = (low + position * (high - low)) * (1 + 0.25 * devilFish)
 	const offset = 0.0483 * position + 0.2944
 	const baseCutoff = cutoff * 2 ** (devilFish * 0.7 * (position - 0.5))
-	return Math.min(20000, Math.max(15, baseCutoff * 2 ** (depth * (envelope - offset))))
+	const hz = baseCutoff * 2 ** (depth * (envelope - offset))
+	return Math.max(15, hz / Math.sqrt(1 + (hz / (7500 * (1 + 0.8 * devilFish))) ** 2))
 }
 /** RC coupling around the ladder, as pole and zero in radians per second. */
 const BASE_INPUT_COUPLING = [97.5, 0, 38.5, 109.9, 4.45, 34, 20, 0]

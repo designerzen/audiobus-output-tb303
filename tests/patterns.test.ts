@@ -1,0 +1,130 @@
+import { describe, expect, it } from "vitest"
+import {
+	ACID_PATCHES,
+	ACID_PATTERNS,
+	isAudibleSlide,
+	randomAcidSteps,
+	randomSound,
+	type SoundValues,
+	type Step
+} from "../demo/patterns"
+import { playStep } from "../demo/sequencer"
+import { TB303_PARAMETERS, type TB303ParameterId } from "../src/parameters"
+import { createProcessor, renderEvents, rms, SAMPLE_RATE } from "./harness"
+
+const STEP = 60 / 126 / 4
+
+function countSlides(steps: Step[]): number {
+	return steps.filter((_, index) => isAudibleSlide(steps, index)).length
+}
+function countAccents(steps: Step[]): number {
+	return steps.filter((step) => step.gate && step.accent).length
+}
+/** Level and highest filter frequency of each of four spaced notes: two plain, two accented. */
+function measureAccent(values: SoundValues) {
+	const proc = createProcessor({ ...values, delaySend: 0 })
+	const envelopeCutoff = proc._envelopeCutoff.bind(proc)
+	const cutoffs = [0, 0, 0, 0]
+	let note = 0
+	proc._envelopeCutoff = (...args: number[]) => {
+		const hz = envelopeCutoff(...args)
+		cutoffs[note] = Math.max(cutoffs[note], hz)
+		return hz
+	}
+	const levels = [80, 80, 120, 120].map((velocity, index) => {
+		note = index
+		const audio = renderEvents(proc, STEP * 2, [
+			{ time: 0, bytes: [0x90, 36, velocity] },
+			{ time: STEP * 0.58, bytes: [0x80, 36, 0] }
+		])
+		return rms(audio, 0, Math.round(STEP * 0.58 * SAMPLE_RATE))
+	})
+	return { levels, cutoffs }
+}
+
+describe("patterns", () => {
+	it.each(ACID_PATTERNS)("$name has sixteen steps, slides that are heard, and accents", ({ steps }) => {
+		expect(steps).toHaveLength(16)
+		expect(countSlides(steps)).toBeGreaterThanOrEqual(3)
+		expect(countAccents(steps)).toBeGreaterThanOrEqual(3)
+		// A slide into a rest or the same note would look set but do nothing.
+		expect(steps.filter((step) => step.slide).length - countSlides(steps)).toBeLessThanOrEqual(1)
+	})
+	it("always gives a random pattern slides and stacked accents", () => {
+		for (let i = 0; i < 500; i++) {
+			const steps = randomAcidSteps()
+			expect(steps).toHaveLength(16)
+			expect(countSlides(steps)).toBeGreaterThanOrEqual(2)
+			expect(countSlides(steps)).toBe(steps.filter((step) => step.slide).length)
+			expect(countAccents(steps)).toBeGreaterThanOrEqual(4)
+			expect(steps.some((step, n) => step.accent && steps[n + 1]?.accent)).toBe(true)
+			for (const { note, octave } of steps) {
+				expect(note).toBeGreaterThanOrEqual(0)
+				expect(Math.abs(octave)).toBeLessThanOrEqual(1)
+			}
+		}
+	})
+	it("gives every pattern and sound its own name", () => {
+		for (const items of [ACID_PATTERNS, ACID_PATCHES]) {
+			expect(new Set(items.map((item) => item.name)).size).toBe(items.length)
+		}
+	})
+})
+
+describe("slides through the sequencer", () => {
+	it.each(ACID_PATTERNS)("$name glides on slid steps and only on those", ({ steps }) => {
+		const proc = createProcessor()
+		let held: number | null = null
+		// Start on the last step, so its slide into the first is covered too.
+		for (let n = 15; n < 32; n++) {
+			const index = n % 16
+			const previous = (index + 15) % 16
+			const from = proc.pitch
+			const volumeBefore = proc.volumeEnvelope
+			const result = playStep(steps[index], 0, STEP, held)
+			held = result.held
+			const early = result.messages.filter(({ time }) => time < 0.01)
+			const late = result.messages.filter(({ time }) => time >= 0.01)
+			renderEvents(proc, 0.01, early)
+			if (n >= 16 && steps[index].gate) {
+				const progress = (proc.pitch - from) / (proc.targetPitch - from)
+				if (isAudibleSlide(steps, previous)) {
+					expect(progress).toBeGreaterThan(0.2)
+					expect(progress).toBeLessThan(0.6)
+					expect(proc.megAttacking).toBe(false)
+					expect(proc.volumeEnvelope).toBeGreaterThan(volumeBefore - 0.03)
+				} else {
+					expect(Math.abs(proc.targetPitch - proc.pitch)).toBeLessThan(0.05)
+				}
+			}
+			renderEvents(proc, STEP - 0.01, late.map(({ time, bytes }) => ({ time: time - 0.01, bytes })))
+			if (steps[index].gate) {
+				// The glide lands before the step is over, and the gate stays up only for a slide.
+				expect(Math.abs(proc.targetPitch - proc.pitch)).toBeLessThan(0.35)
+				expect(proc.gate).toBe(steps[index].slide)
+			}
+		}
+	})
+})
+
+describe("sounds", () => {
+	const checkSound = (values: SoundValues) => {
+		for (const [id, value] of Object.entries(values)) {
+			const { minValue, maxValue } = TB303_PARAMETERS[id as TB303ParameterId]
+			expect(value).toBeGreaterThanOrEqual(minValue)
+			expect(value).toBeLessThanOrEqual(maxValue)
+		}
+		const { levels, cutoffs } = measureAccent(values)
+		// Accents are louder and brighter, and stay where the squelch can be heard.
+		expect(20 * Math.log10(levels[2] / levels[1])).toBeGreaterThan(1.5)
+		expect(cutoffs[2] / cutoffs[1]).toBeGreaterThan(1.1)
+		expect(cutoffs[3]).toBeGreaterThan(cutoffs[2])
+		expect(cutoffs[3]).toBeLessThan(13500)
+	}
+	it.each(ACID_PATCHES)("$name lets accents through", ({ values }) => checkSound(values))
+	it("lets accents through every random sound", () => {
+		for (let i = 0; i < 8; i++) {
+			checkSound(randomSound())
+		}
+	}, 60_000)
+})

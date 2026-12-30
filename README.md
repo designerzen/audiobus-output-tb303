@@ -76,6 +76,13 @@ plugin.audioNode.scheduleEvents({
 
 The top row holds the hardware's own controls in their original order: Tuning, Cutoff, Resonance, Env mod, Decay and Accent, with Waveform and Volume. Its screen shows the filter at rest (solid) and as a note starts (dotted). **Mods**, **Distortion** and **Delay** sit below and are additions to the original.
 
+## Slides and Accents
+
+- **Slide:** play a note before releasing the last one. Pitch glides over the slide time (60 ms on the hardware) while the envelopes carry on untouched, and nothing glides otherwise. In the demo a step's slide runs into the step after it, as on the hardware.
+- **Accent:** play at velocity 100 or more. The note gets louder, takes the shorter accent decay and opens the filter further. Accents in a row stack, because C13 has not discharged, so each opens higher up to a ceiling of about 7 kHz (13 kHz with the extended filter).
+
+The demo has 27 patterns, 26 sounds and a randomiser for each. The tests check that every pattern has slides that glide and that accents come through on every sound.
+
 ## Parameters
 
 All parameters default to **stock Roland TB-303** calibration out of the box:

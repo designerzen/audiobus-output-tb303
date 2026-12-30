@@ -1,99 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { TB303_ID, TB303_PARAMETERS, type TB303ParameterId } from "../src/parameters"
-import registerTB303Processor from "../src/processor.js"
-
-const SAMPLE_RATE = 48000
-
-function createProcessor(overrides: Partial<Record<TB303ParameterId, number>> = {}) {
-	let RegisteredClass: any = null
-	const g = globalThis as any
-	const prevRate = g.sampleRate
-	const prevWam = g.webAudioModules
-	const prevRegister = g.registerProcessor
-
-	class MockWamProcessor {
-		_parameterInterpolators: Record<string, { values: Float32Array }>
-		constructor() {
-			this._parameterInterpolators = Object.fromEntries(
-				Object.entries(TB303_PARAMETERS).map(([id, def]) => [
-					id,
-					{
-						values: new Float32Array([
-							overrides[id as TB303ParameterId] ?? def.defaultValue
-						])
-					}
-				])
-			)
-		}
-	}
-	class MockWamParameterInfo {
-		id: string
-		config: any
-		constructor(id: string, config: any) {
-			this.id = id
-			this.config = config
-		}
-	}
-
-	g.sampleRate = SAMPLE_RATE
-	g.webAudioModules = {
-		getModuleScope: () => ({
-			WamProcessor: MockWamProcessor,
-			WamParameterInfo: MockWamParameterInfo
-		})
-	}
-	g.registerProcessor = (_id: string, cls: any) => {
-		RegisteredClass = cls
-	}
-
-	try {
-		registerTB303Processor(TB303_ID, TB303_PARAMETERS)
-	} finally {
-		g.sampleRate = prevRate
-		g.webAudioModules = prevWam
-		g.registerProcessor = prevRegister
-	}
-
-	const proc = new RegisteredClass({})
-	for (const [id, val] of Object.entries(overrides)) {
-		if (val !== undefined) {
-			proc.controls[id] = val
-		}
-	}
-	return proc
-}
-
-function renderSamples(proc: any, totalSamples: number): Float32Array {
-	const out = new Float32Array(totalSamples)
-	const block = 128
-	const left = new Float32Array(block)
-	const right = new Float32Array(block)
-	for (let offset = 0; offset < totalSamples; offset += block) {
-		const len = Math.min(block, totalSamples - offset)
-		proc._process(0, len, [], [[left, right]])
-		out.set(left.subarray(0, len), offset)
-	}
-	return out
-}
-
-function rms(buf: Float32Array, start = 0, end = buf.length): number {
-	let sum = 0
-	for (let i = start; i < end; i++) {
-		sum += buf[i] * buf[i]
-	}
-	return Math.sqrt(sum / Math.max(1, end - start))
-}
-
-function peak(buf: Float32Array, start = 0, end = buf.length): number {
-	let max = 0
-	for (let i = start; i < end; i++) {
-		const a = Math.abs(buf[i])
-		if (a > max) {
-			max = a
-		}
-	}
-	return max
-}
+import { createProcessor, peak, renderSamples, rms, SAMPLE_RATE } from "./harness"
 
 describe("TB-303 WAM authentic DSP", () => {
 	it("preserves clean VCA dynamics with a strong accent volume jump", () => {
@@ -176,7 +82,8 @@ describe("TB-303 WAM authentic DSP", () => {
 		}
 
 		expect(maxNormalCutoff).toBeLessThan(600)
-		expect(maxAccentedCutoff).toBeGreaterThan(2500)
+		expect(maxAccentedCutoff).toBeGreaterThan(1500)
+		expect(maxAccentedCutoff).toBeLessThan(5000)
 		expect(stepPeaks[1]).toBeGreaterThan(stepPeaks[0])
 		expect(stepPeaks[2]).toBeGreaterThanOrEqual(stepPeaks[1])
 	})
@@ -212,7 +119,7 @@ describe("TB-303 WAM authentic DSP", () => {
 			mean += sqAudio[i]
 		}
 		mean /= sqAudio.length - 2000
-		expect(Math.abs(mean)).toBeLessThan(0.01)
+		expect(Math.abs(mean)).toBeLessThan(0.1 * sqRms)
 	})
 
 	it("keeps Stock mode below self-oscillation and lets Devil Fish self-oscillate with deeper bass", () => {
@@ -243,7 +150,7 @@ describe("TB-303 WAM authentic DSP", () => {
 			}
 		}
 		expect(stockTail).toBeLessThan(0.02)
-		expect(dfTail).toBeGreaterThan(0.1)
+		expect(dfTail).toBeGreaterThan(0.05)
 
 		const stockBass = createProcessor({ filterMode: 0, cutoff: 1200, resonance: 0 })
 		const dfBass = createProcessor({ filterMode: 1, cutoff: 1200, resonance: 0 })

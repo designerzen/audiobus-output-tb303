@@ -10,11 +10,14 @@ import {
 	ACID_PATCHES,
 	ACID_PATTERNS,
 	NOTE_NAMES,
+	PATTERN_GROUPS,
 	randomAcidSteps,
+	randomSound,
+	SOUND_GROUPS,
+	type SoundValues,
 	type Step
 } from "./patterns"
-
-const BASE_MIDI_C2 = 36
+import { playStep } from "./sequencer"
 
 let context: AudioContext | null = null
 let plugin: any = null
@@ -34,6 +37,8 @@ let baseOctave = 2
 let shiftHeld = false
 let accentOn = false
 
+const DEFAULT_SOUND = ACID_PATCHES.findIndex((patch) => patch.name === "Higher State")
+let currentSound: SoundValues = ACID_PATCHES[DEFAULT_SOUND].values
 let steps: Step[] = ACID_PATTERNS[0].steps.map((step) => ({ ...step }))
 
 const playLabel = document.getElementById("play-label") as HTMLElement
@@ -45,6 +50,7 @@ const swingOut = document.getElementById("swing-out") as HTMLOutputElement
 const patternSelect = document.getElementById("pattern-select") as HTMLSelectElement
 const patchSelect = document.getElementById("patch-select") as HTMLSelectElement
 const randomBtn = document.getElementById("random-btn") as HTMLButtonElement
+const randomSoundBtn = document.getElementById("random-sound-btn") as HTMLButtonElement
 const synthMount = document.getElementById("synth-mount") as HTMLElement
 const stepGrid = document.getElementById("step-grid") as HTMLElement
 const scopeCanvas = document.getElementById("scope-canvas") as HTMLCanvasElement
@@ -71,7 +77,7 @@ function loadSynth(): Promise<void> {
 		audioNode.connect(analyser)
 		analyser.connect(context.destination)
 		synthMount.replaceChildren(await plugin.createGui())
-		applyPatch(Number(patchSelect.value))
+		applySound(currentSound)
 		startScope()
 	})().catch((error) => {
 		console.error(error)
@@ -101,9 +107,9 @@ function sendMidi(bytes: [number, number, number], time?: number): void {
 	})
 }
 
-function applyPatch(index: number): void {
-	const patch = ACID_PATCHES[index]
-	if (!patch || !audioNode || !context) {
+function applySound(values: SoundValues): void {
+	currentSound = values
+	if (!audioNode || !context) {
 		return
 	}
 	const now = context.currentTime
@@ -112,7 +118,7 @@ function applyPatch(index: number): void {
 		if (id === "volume") {
 			continue
 		}
-		const value = patch.values[id] ?? TB303_PARAMETERS[id].defaultValue
+		const value = values[id] ?? TB303_PARAMETERS[id].defaultValue
 		audioNode.scheduleEvents({
 			type: WAM_AUTOMATION_EVENT,
 			time: now,
@@ -134,27 +140,15 @@ function stepDurationSeconds(stepIndex: number): number {
 }
 
 function scheduleStep(stepIndex: number, when: number): void {
-	const step = steps[stepIndex]
-	const duration = stepDurationSeconds(stepIndex)
-	if (step.gate) {
-		const midi = BASE_MIDI_C2 + step.note + step.octave * 12
-		const velocity = step.accent ? 120 : 80
-		const prevHeld = heldSeqNote
-		// Send new note-on while any previous slid note is still held so tie=true
-		// triggers C35 glide without resetting MEG/VEG; release different old pitch right after.
-		sendMidi([0x90, midi, velocity], when)
-		if (prevHeld !== null && prevHeld !== midi) {
-			sendMidi([0x80, prevHeld, 0], when + 0.002)
-		}
-		if (step.slide) {
-			heldSeqNote = midi
-		} else {
-			sendMidi([0x80, midi, 0], when + duration * 0.52)
-			heldSeqNote = null
-		}
-	} else if (heldSeqNote !== null) {
-		sendMidi([0x80, heldSeqNote, 0], when)
-		heldSeqNote = null
+	const { messages, held } = playStep(
+		steps[stepIndex],
+		when,
+		stepDurationSeconds(stepIndex),
+		heldSeqNote
+	)
+	heldSeqNote = held
+	for (const { bytes, time } of messages) {
+		sendMidi(bytes, time)
 	}
 	const delayMs = Math.max(0, (when - (context?.currentTime ?? when)) * 1000)
 	window.setTimeout(() => {
@@ -556,12 +550,23 @@ async function connectMidi(): Promise<void> {
 }
 
 // ── Populate Selects & Wire Controls ─────────────────────────────────────────
-ACID_PATTERNS.forEach((pat, i) => {
-	const opt = document.createElement("option")
-	opt.value = String(i)
-	opt.textContent = pat.name
-	patternSelect.append(opt)
-})
+function fillSelect(select: HTMLSelectElement, groups: Record<string, { name: string }[]>): void {
+	let index = 0
+	for (const [label, items] of Object.entries(groups)) {
+		const group = document.createElement("optgroup")
+		group.label = label
+		for (const { name } of items) {
+			group.append(new Option(name, String(index++)))
+		}
+		select.append(group)
+	}
+}
+fillSelect(patternSelect, PATTERN_GROUPS)
+fillSelect(patchSelect, SOUND_GROUPS)
+const randomSoundOption = new Option("Random sound", "random")
+randomSoundOption.hidden = true
+patchSelect.append(randomSoundOption)
+patchSelect.value = String(DEFAULT_SOUND)
 const editedOption = document.createElement("option")
 editedOption.value = "edited"
 editedOption.textContent = "Your pattern"
@@ -576,12 +581,6 @@ function showTempo(): void {
 	bpmInput.value = String(bpm)
 	bpmOut.textContent = `${bpm} BPM`
 }
-ACID_PATCHES.forEach((patch, i) => {
-	const opt = document.createElement("option")
-	opt.value = String(i)
-	opt.textContent = patch.name
-	patchSelect.append(opt)
-})
 
 playBtn.addEventListener("click", () => void togglePlay())
 bpmInput.addEventListener("input", () => {
@@ -602,7 +601,15 @@ patternSelect.addEventListener("change", () => {
 	}
 })
 patchSelect.addEventListener("change", () => {
-	void ensureAudio().then(() => applyPatch(Number(patchSelect.value)))
+	const patch = ACID_PATCHES[Number(patchSelect.value)]
+	if (patch) {
+		applySound(patch.values)
+	}
+})
+randomSoundBtn.addEventListener("click", () => {
+	applySound(randomSound())
+	randomSoundOption.hidden = false
+	patchSelect.value = "random"
 })
 randomBtn.addEventListener("click", () => {
 	steps = randomAcidSteps()

@@ -79,9 +79,13 @@ The top row holds the hardware's own controls in their original order: Tuning, C
 ## Slides and Accents
 
 - **Slide:** play a note before releasing the last one. Pitch glides over the slide time (60 ms on the hardware) while the envelopes carry on untouched, and nothing glides otherwise. In the demo a step's slide runs into the step after it, as on the hardware.
-- **Accent:** play at velocity 100 or more. The note gets louder, takes the shorter accent decay and opens the filter further. Accents in a row stack, because C13 has not discharged, so each opens higher up to a ceiling of about 7 kHz (13 kHz with the extended filter).
+- **Accent:** play at velocity 100 or more. The note gets louder, takes the shorter accent decay and opens the filter further. Accents in a row stack, because C13 has not discharged, so each opens higher than the last.
 
 The demo has 27 patterns, 26 sounds and a randomiser for each. The tests check that every pattern has slides that glide and that accents come through on every sound.
+
+## Calibration
+
+The filter range, bass roll-off, input drive, accent decay, accent level and note release were fitted to dry recordings of a hardware TB-303 clone: the synth's knobs were matched to 55 plain notes and the error that remained was traced to the engine. Slide time and gate length were checked against the same recordings. They hold only the saw wave and no knob positions, so the square wave and the depth of the accent sweep are still estimates.
 
 ## Parameters
 
@@ -94,13 +98,13 @@ All parameters default to **stock Roland TB-303** calibration out of the box:
 | | `cutoff` | 180 .. 3200 Hz | `550` | Logarithmic resonant peak frequency |
 | | `resonance` | 0 .. 1 | `0.65` | Feedback Q & VR4B gimmick sweep taper |
 | | `envMod` | 0 .. 1 | `0.55` | Filter envelope depth (with authentic negative resting-floor shift) |
-| | `decay` | 0.2 .. 2.5 s | `0.45` | Normal MEG decay time to 10% |
+| | `decay` | 0.1 .. 2.5 s | `0.45` | Normal MEG decay time to 10% |
 | | `accent` | 0 .. 1 | `0.65` | Accent gimmick sweep & VCA boost amount |
 | | `volume` | 0 .. 1 | `0.65` | Master output gain |
 | **Mods** | `filterMode` | `0` Original, `1` Extended | `0` | Stock liquid squelch vs. self-oscillating Devil Fish + deep bass |
 | | `overdrive` | 0 .. 1 | `0` | Pre-filter VCF Overdrive (Devil Fish R62 mod, up to +17.5 dB) |
 | | `slideTime` | 0.02 .. 0.36 s | `0.06` | Hardware C35 slide (60 ms stock, up to 360 ms Devil Fish) |
-| | `accentDecay` | 0.06 .. 0.6 s | `0.2` | Accented MEG decay time (200 ms stock, variable Devil Fish) |
+| | `accentDecay` | 0.06 .. 0.6 s | `0.15` | Accented MEG decay time |
 | **Distortion** | `distMode` | `0` Soft (overdrive), `1` Hard (diode), `2` Fold, `3` Console (Mackie) | `0` | 4× oversampled acid pedal & CR-1604 console overdrive |
 | | `threshold` | 0 .. 1 | `0` | Drive amount (`0` = true bypass) |
 | | `shape` | 0 .. 1 | `0.5` | Clipping asymmetry / foldback shape |

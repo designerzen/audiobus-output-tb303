@@ -261,7 +261,7 @@ export function randomSound(): SoundValues {
 		filterMode: extended ? 1 : 0,
 		overdrive: Math.random() < 0.3 ? between(0.1, 0.45) : 0,
 		slideTime: Math.random() < 0.5 ? 0.06 : between(0.05, 0.14),
-		accentDecay: Math.random() < 0.6 ? 0.2 : between(0.18, 0.36),
+		accentDecay: Math.random() < 0.6 ? 0.15 : between(0.12, 0.3),
 		...(driven && drive(pick(extended ? ["soft", "hard"] : ["soft", "hard", "console"]), between(0.18, extended ? 0.28 : 0.42), between(0.3, 0.7), between(0.5, 0.75))),
 		...(echoing && echo(between(0.2, 0.48), between(0.25, 0.6), between(0.15, 0.4)))
 	}

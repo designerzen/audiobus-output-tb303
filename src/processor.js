@@ -59,14 +59,14 @@ export default function registerTB303Processor(moduleId, definitions) {
 	const MEG_VBE_FLOOR = -0.025 // C42 finite Vbe discharge asymptote
 	const D24_THRESHOLD = 0.05 // D24 ~0.55V forward drop
 	const Q10_THRESHOLD = 0.035 // Q10 base ~0.45-0.6V conduction knee on R72
-	const ACCENT_SWEEP_OCTAVES = 9
+	const ACCENT_SWEEP_OCTAVES = 5
 	const BA662_KNEE = 0.025 // BA662A ~0.6V control-pin turn-on threshold
 	const ba662Control = (v) => {
 		const shifted = v - BA662_KNEE
 		const raw = 0.5 * (shifted + Math.hypot(shifted, 0.012))
 		return Math.max(0, raw - 0.0014)
 	}
-	const OUTPUT_GAIN = 2.6
+	const OUTPUT_GAIN = 1.5
 	const softLimit = (x) => {
 		const over = Math.abs(x) - 0.6
 		return over <= 0 ? x : Math.sign(x) * (0.6 + 0.4 * Math.tanh(over / 0.4))
@@ -85,7 +85,7 @@ export default function registerTB303Processor(moduleId, definitions) {
 	}
 
 	// VCO reset flyback & Q8 square waveshaper RC constants
-	const sawSlewCoefficient = approach(1 / (2 * Math.PI * 18000))
+	const sawSlewCoefficient = approach(1 / (2 * Math.PI * 60000))
 	const q8SlewCoefficient = approach(1 / (2 * Math.PI * 16000))
 	const q8DroopCoefficient = approach(1 / (2 * Math.PI * 28))
 	const vcaClickCoefficient = approach(0.00014)
@@ -172,6 +172,7 @@ export default function registerTB303Processor(moduleId, definitions) {
 			this.inputCoupling = [section(97.5, 0), section(38.5, 109.9), section(4.45, 34)]
 			this.c17Coupling = section(578.1, 0)
 			this.outputCoupling = [section(20, 0)]
+			this.bassCoupling = section(2 * Math.PI * 95, 0)
 			this.vcaCoupling = section(1 / (47000 * 1e-6), 0) // output DC blocking, C59/R155
 			this.feedbackCoupling = [
 				section(97.5, 0),
@@ -271,7 +272,7 @@ export default function registerTB303Processor(moduleId, definitions) {
 			for (const f of this.inputCoupling) {
 				f.state = 0
 			}
-			this.c17Coupling.state = 0
+			this.c17Coupling.state = this.bassCoupling.state = 0
 			for (const f of this.outputCoupling) {
 				f.state = 0
 			}
@@ -385,9 +386,9 @@ export default function registerTB303Processor(moduleId, definitions) {
 			return this.sawState * (1 - waveform) + square * waveform
 		}
 		_filterSample(input, frequency, resonance, overdrive, devilFish) {
-			// Stock R62=220k feeds Q12/Q13 gently (~0.38); Devil Fish Overdrive
+			// Stock R62=220k feeds Q12/Q13 gently (~0.55); Devil Fish Overdrive
 			// lowers effective R62 to drive the diode ladder up to +17.5 dB hotter.
-			const drive = 0.38 * 7.5 ** overdrive
+			const drive = 0.55 * 7.5 ** overdrive
 			input *= drive
 			// Physical C17 input coupling sits before the nonlinear core.
 			// Stock ~92 Hz tightens bass; Devil Fish lowers it to ~28.6 Hz for sub weight.
@@ -486,6 +487,10 @@ export default function registerTB303Processor(moduleId, definitions) {
 			for (const f of this.outputCoupling) {
 				output = tick(f, output)
 			}
+			// First-order ~95 Hz roll-off fitted to the same recordings; Extended keeps the bass.
+			const bassTan = Math.tan(Math.PI * (95 - 83 * devilFish) * dt)
+			this.bassCoupling.g = bassTan / (1 + bassTan)
+			output = tick(this.bassCoupling, output)
 			// Gentle resonance passband makeup and overdrive level trim.
 			// The extended range can self-oscillate, which is far louder, so it gets less near the top.
 			const resMakeup = 1 + (2 - 1.6 * devilFish * resonance ** 8) * resonance
@@ -505,12 +510,10 @@ export default function registerTB303Processor(moduleId, definitions) {
 			const depth = (low + position * (high - low)) * (1 + 0.25 * devilFish)
 			const offset = 0.048292930943553 * position + 0.294391201442418
 			const baseCutoff = cutoff * 2 ** (devilFish * 0.7 * (position - 0.5))
-			// One accent opens the filter by roughly an octave and a run of them by about two.
 			const hz = baseCutoff * 2 ** (depth * (envelope - offset) + ACCENT_SWEEP_OCTAVES * sweep)
-			// The expo converter runs out of current, so stacked accents lean into a ceiling
-			// where the resonance is still heard instead of sweeping past hearing.
-			const ceiling = 7500 * (1 + 0.8 * devilFish)
-			const limited = hz / Math.sqrt(1 + (hz / ceiling) ** 2)
+			// Recordings of a hardware 303 clone open past 15 kHz at full EnvMod, so only the
+			// very top is rounded off.
+			const limited = hz / Math.sqrt(1 + (hz / 24000) ** 2)
 			return Math.min(internalRate * 0.14, Math.max(15, limited))
 		}
 		_resonance(value) {
@@ -587,7 +590,7 @@ export default function registerTB303Processor(moduleId, definitions) {
 			this.distToneState += (out - this.distToneState) * toneCoeff
 			this.distDcState += (this.distToneState - this.distDcState) * distDcCoefficient
 			// Trim what the drive adds, so turning it up changes the tone more than the level.
-			return (this.distToneState - this.distDcState) / (1 + 2.6 * amount)
+			return (this.distToneState - this.distDcState) / (1 + 3 * amount)
 		}
 		_delaySample(sample, controls) {
 			const length = this.delayBuffer.length
@@ -673,7 +676,7 @@ export default function registerTB303Processor(moduleId, definitions) {
 						devilFish
 					)
 					// BA662 VCA: ~0.6V control-pin knee, VEG + smoothed accent + attack thump.
-					const vcaRaw = 0.55 * this.volumeEnvelope + 1.05 * this.accentVca
+					const vcaRaw = 0.55 * this.volumeEnvelope + 1.3 * this.accentVca
 					const vca = ba662Control(vcaRaw)
 					const vcaRise = Math.max(0, vca - this.prevVca) * internalRate * 0.00009
 					this.prevVca = vca

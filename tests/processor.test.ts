@@ -82,7 +82,7 @@ describe("TB-303 WAM authentic DSP", () => {
 		}
 
 		expect(maxNormalCutoff).toBeLessThan(600)
-		expect(maxAccentedCutoff).toBeGreaterThan(1500)
+		expect(maxAccentedCutoff).toBeGreaterThan(maxNormalCutoff * 1.7)
 		expect(maxAccentedCutoff).toBeLessThan(5000)
 		expect(stepPeaks[1]).toBeGreaterThan(stepPeaks[0])
 		expect(stepPeaks[2]).toBeGreaterThanOrEqual(stepPeaks[1])

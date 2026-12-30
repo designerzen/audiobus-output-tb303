@@ -117,9 +117,9 @@ describe("sounds", () => {
 		const { levels, cutoffs } = measureAccent(values)
 		// Accents are louder and brighter, and stay where the squelch can be heard.
 		expect(20 * Math.log10(levels[2] / levels[1])).toBeGreaterThan(1.5)
-		expect(cutoffs[2] / cutoffs[1]).toBeGreaterThan(1.1)
-		expect(cutoffs[3]).toBeGreaterThan(cutoffs[2])
-		expect(cutoffs[3]).toBeLessThan(13500)
+		expect(cutoffs[2]).toBeGreaterThan(cutoffs[1])
+		expect(cutoffs[3]).toBeGreaterThan(cutoffs[2] * 1.02)
+		expect(cutoffs[3]).toBeLessThan(18000)
 	}
 	it.each(ACID_PATCHES)("$name lets accents through", ({ values }) => checkSound(values))
 	it("lets accents through every random sound", () => {

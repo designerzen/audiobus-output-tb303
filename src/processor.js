@@ -140,6 +140,8 @@ export default function registerTB303Processor(moduleId, definitions) {
 			this.hasPlayed = false
 			this.sliding = false
 			this.accented = false
+			this.tieAccent = 0
+			this.glideRemaining = 0
 			this.pitch = 36
 			this.targetPitch = 36
 			this.phase = 0
@@ -231,6 +233,11 @@ export default function registerTB303Processor(moduleId, definitions) {
 				this.hasPlayed = true
 			}
 			this.accented = note.velocity >= 100
+			// Keep the main envelopes running across ties. A fresh accent still gets
+			// its own pulse even when an earlier accent has fully exhausted the MEG.
+			this.tieAccent = tie && this.accented ? 1 : 0
+			this.linearSlide = this.sliding && this.controls.slideMode >= 0.5
+			this.glideRemaining = this.linearSlide ? Math.round(this.controls.slideTime * internalRate) : 0
 			if (!tie) {
 				this.megAttacking = true
 				this.volumePeak = 1
@@ -260,7 +267,7 @@ export default function registerTB303Processor(moduleId, definitions) {
 			this.megAttacking = false
 			this.mainEnvelope = this.volumeEnvelope = this.volumePeak = 0
 			this.vcaDipSamples = 0
-			this.accentCapacitor = this.accentVca = 0
+			this.tieAccent = this.accentCapacitor = this.accentVca = 0
 			this.prevVca = this.vcaClickState = 0
 			this.sawState = this.q8Slew = this.q8Droop = 0
 			this.distPreLow = this.mackieSubLow = this.mackiePresLow = this.mackieSagEnv = 0
@@ -622,7 +629,17 @@ export default function registerTB303Processor(moduleId, definitions) {
 					// Continuous C35 slide CV: fast ~120 us IC12 (CD4066) settling when not
 					// sliding, or voltage- and direction-dependent RC glide when sliding.
 					let slideCoeff = fastSlideCoefficient
-					if (this.sliding) {
+					if (this.linearSlide) {
+						// HarmonEasy wavetable 303 shape, interpolated at audio rate. Start
+						// from the instantaneous frequency even when a slide is interrupted.
+						if (this.glideRemaining > 0) {
+							this.pitch += 12 * Math.log2(
+								1 + (2 ** ((this.targetPitch - this.pitch) / 12) - 1) / this.glideRemaining
+							)
+							this.glideRemaining--
+							slideCoeff = 0
+						}
+					} else if (this.sliding) {
 						const vNorm = Math.max(0, Math.min(4, (this.pitch - 24) / 12))
 						const cvFactor = 1 + 0.08 * Math.sin(Math.PI * (vNorm / 4))
 						const dirFactor = this.targetPitch >= this.pitch ? 1.04 : 0.96
@@ -657,7 +674,15 @@ export default function registerTB303Processor(moduleId, definitions) {
 						this.volumeEnvelope +=
 							(this.volumePeak - this.volumeEnvelope) * vegAttackCoefficient
 					}
-					const accentSource = this.accented ? this.mainEnvelope * c.accent : 0
+					if (this.tieAccent > 0) {
+						this.tieAccent *= this.gate
+							? Math.exp((-Math.LN10 * dt) / c.accentDecay)
+							: releaseCoefficient
+						if (this.tieAccent < 1e-5) this.tieAccent = 0
+					}
+					const accentSource = this.accented
+						? Math.max(this.tieAccent, this.mainEnvelope) * c.accent
+						: 0
 					this.accentVca += (accentSource - this.accentVca) * accentCoefficient
 					const sweep = this._accentSweep(accentSource, c.resonance)
 					const devilFish = Math.max(0, Math.min(1, c.filterMode))
@@ -689,7 +714,9 @@ export default function registerTB303Processor(moduleId, definitions) {
 					)
 					const sample =
 						(Math.tanh(0.95 * vcaOut + BA662_ASYM) - BA662_ASYM_TANH) / 0.95
-					this.history[this.historyPosition] = this._distortSample(
+					// Restore accent contrast lost to clipping, before the delay and limiter.
+					const accentGain = 1 + c.threshold * this.accentVca
+					this.history[this.historyPosition] = accentGain * this._distortSample(
 						sample,
 						c.threshold,
 						c.shape,

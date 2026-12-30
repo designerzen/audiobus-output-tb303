@@ -137,6 +137,8 @@ export const SOUND_GROUPS: Record<string, AcidPatch[]> = {
 	],
 	Driven: [
 		sound("Higher State", "square", [540, 0.95, 0.75, 0.72, 0.95], {
+			slideMode: 1,
+			slideTime: 0.085,
 			overdrive: 0.1,
 			...drive("console", 0.42, 0.6, 0.74)
 		}),

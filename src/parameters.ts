@@ -3,6 +3,14 @@ export const TB303_URL = "harmoneasy:tb303"
 
 export const TB303_PARAMETERS = {
 	tuning: { label: "Tuning", defaultValue: 0, minValue: -700, maxValue: 700, units: "cents" },
+	slideMode: {
+		label: "Glide",
+		type: "choice",
+		defaultValue: 0,
+		minValue: 0,
+		maxValue: 1,
+		choices: ["RC", "Linear"]
+	},
 	slideTime: {
 		label: "Slide Time",
 		defaultValue: 0.06,
@@ -70,7 +78,7 @@ export const TB303_CONTROL_GROUPS = {
 		"accent",
 		"volume"
 	],
-	Mods: ["filterMode", "overdrive", "slideTime", "accentDecay"],
+	Mods: ["filterMode", "slideMode", "overdrive", "slideTime", "accentDecay"],
 	Distortion: ["distMode", "threshold", "shape", "tone"],
 	Delay: ["delayTime", "delayFeedback", "delaySend"]
 } satisfies Record<string, TB303ParameterId[]>

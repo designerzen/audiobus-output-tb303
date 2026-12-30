@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { ACID_PATCHES } from "../demo/patterns"
 import { createProcessor, peak, renderSamples, rms, SAMPLE_RATE } from "./harness"
 
 describe("TB-303 WAM authentic DSP", () => {
@@ -305,5 +306,46 @@ describe("TB-303 WAM authentic DSP", () => {
 		tied._onMidi({ bytes: [0x90, 40, 80] })
 		renderSamples(tied, Math.round(0.001 * SAMPLE_RATE))
 		expect(tied.volumeEnvelope).toBeGreaterThan(tiedBefore - 0.02)
+	})
+})
+
+describe("HarmonEasy glide and accent articulation", () => {
+	const patch = ACID_PATCHES.find(({ name }) => name === "Higher State")!.values
+	const hz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12)
+
+	it("ramps evenly in Hz, including when reversing a slide halfway through", () => {
+		const proc = createProcessor(patch)
+		const half = Math.round(0.085 * SAMPLE_RATE / 2)
+		proc._onMidi({ bytes: [0x90, 36, 80] })
+		renderSamples(proc, half)
+		const low = hz(proc.pitch)
+		proc._onMidi({ bytes: [0x90, 48, 80] })
+		const high = hz(proc.targetPitch)
+		renderSamples(proc, half)
+		expect(hz(proc.pitch)).toBeCloseTo((low + high) / 2, 2)
+		proc._onMidi({ bytes: [0x80, 48, 0] })
+		renderSamples(proc, half)
+		expect(hz(proc.pitch)).toBeCloseTo((3 * low + high) / 4, 2)
+		renderSamples(proc, half)
+		expect(hz(proc.pitch)).toBeCloseTo(low, 2)
+	})
+
+	it.each([false, true])("keeps accents audible through console drive (tie %s)", (tie) => {
+		const level = (velocity: number) => {
+			const proc = createProcessor(patch)
+			if (tie) {
+				proc._onMidi({ bytes: [0x90, 36, 120] })
+				renderSamples(proc, Math.round(0.26 * SAMPLE_RATE))
+				expect(proc.mainEnvelope).toBe(0)
+			}
+			proc._onMidi({ bytes: [0x90, 48, velocity] })
+			const audio = renderSamples(proc, Math.round(0.07 * SAMPLE_RATE))
+			if (tie) {
+				expect(proc.mainEnvelope).toBe(0)
+				if (velocity >= 100) expect(proc.accentCapacitor).toBeGreaterThan(0.1)
+			}
+			return rms(audio)
+		}
+		expect(20 * Math.log10(level(120) / level(80))).toBeGreaterThan(3.5)
 	})
 })

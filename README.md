@@ -84,8 +84,8 @@ The top row holds the hardware's own controls in their original order: Tuning, C
 
 ## Slides and Accents
 
-- **Slide:** play a note before releasing the last one. Pitch glides over the slide time (60 ms on the hardware) while the envelopes carry on untouched, and nothing glides otherwise. In the demo a step's slide runs into the step after it, as on the hardware.
-- **Accent:** play at velocity 100 or more. The note gets louder, takes the shorter accent decay and opens the filter further. Accents in a row stack, because C13 has not discharged, so each opens higher than the last.
+- **Slide:** play a note before releasing the last one. Under Mods, RC is the original curved glide. Linear moves evenly in Hz like the HarmonEasy wavetable 303. The Higher State sound selects Linear at 85 ms. Both keep the main envelopes running. In the demo a step's slide runs into the step after it, as on the hardware.
+- **Accent:** play at velocity 100 or more. The note gets louder, takes the shorter accent decay and opens the filter further. A tied accent gets a separate pulse even after the filter envelope has decayed. Drive compensation keeps the accent audible through clipping. Accents in a row stack, because C13 has not discharged, so each opens higher than the last.
 
 The demo has 27 patterns, 26 sounds and a randomiser for each. The tests check that every pattern has slides that glide and that accents come through on every sound.
 
@@ -109,7 +109,8 @@ All parameters default to **stock Roland TB-303** calibration out of the box:
 | | `volume` | 0 .. 1 | `0.65` | Master output gain |
 | **Mods** | `filterMode` | `0` Original, `1` Extended | `0` | Stock liquid squelch vs. self-oscillating Devil Fish + deep bass |
 | | `overdrive` | 0 .. 1 | `0` | Pre-filter VCF Overdrive (Devil Fish R62 mod, up to +17.5 dB) |
-| | `slideTime` | 0.02 .. 0.36 s | `0.06` | Hardware C35 slide (60 ms stock, up to 360 ms Devil Fish) |
+| | `slideMode` | 0 RC, 1 Linear | `0` | Glide curve selected at note onset |
+| | `slideTime` | 0.02 .. 0.36 s | `0.06` | RC slide setting or exact linear ramp duration |
 | | `accentDecay` | 0.06 .. 0.6 s | `0.15` | Accented MEG decay time |
 | **Distortion** | `distMode` | `0` Soft (overdrive), `1` Hard (diode), `2` Fold, `3` Console (Mackie) | `0` | 4× oversampled acid pedal & CR-1604 console overdrive |
 | | `threshold` | 0 .. 1 | `0` | Drive amount (`0` = true bypass) |

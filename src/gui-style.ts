@@ -36,6 +36,7 @@ export const TB303_STYLE = `
 	.module:not([data-module="bass-line"]) .choices { grid-row: 1; justify-content: end; }
 	.module:not([data-module="bass-line"]) .choice { flex: 0 1 auto; display: flex; align-items: center; gap: 8px; }
 	.module:not([data-module="bass-line"]) .knobs { grid-column: 1 / -1; }
+	.module[data-module="mods"] .choices { flex-direction: column; align-items: end; gap: 4px; }
 	[data-module="distortion"] .choice .caption { display: none; }
 	ag-segmented ui-segmented-control-item { gap: 6px; }
 	@container (min-width: 43rem) {

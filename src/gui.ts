@@ -28,6 +28,7 @@ const CAPTIONS: Partial<Record<TB303ParameterId, string>> = {
 const HINTS: Partial<Record<TB303ParameterId, string>> = {
 	accent: "Applies to notes played at velocity 100 or more.",
 	accentDecay: "Applies to notes played at velocity 100 or more.",
+	slideMode: "RC eases into the note. Linear glides evenly in Hz like the HarmonEasy wavetable 303.",
 	slideTime: "Overlap two notes to slide between them."
 }
 

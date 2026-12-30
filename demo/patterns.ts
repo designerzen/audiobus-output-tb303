@@ -53,9 +53,37 @@ const pattern = (name: string, bpm: number, steps: string): AcidPattern => ({
 })
 
 export const PATTERN_GROUPS: Record<string, AcidPattern[]> = {
-	Classic: [
-		pattern("Higher State", 126, "G2!~ G2~ G1~ G2! - G1!~ B2 - B2! G2~ G1!~ B2 G2! G2 - B2!"),
-		pattern("Acid Tracks", 126, "C2! C2 C3~ D#2! - C2~ G2! F2 C2! C3!~ A#2 G2~ D#2! - A#1~ C2!"),
+	"Classic Acid": [
+		pattern("Higher State", 132, "G2!~ G2~ G1~ G2! G2~ G1!~ B2 G2 B2! G2! G1~ B2 G2! G2 G1~ B2!"),
+		pattern("Acid Tracks", 126, "G2! G2~ G1 G2 A#2 A#1~ A#1! A#2 G2! G2~ G1 G2 C2 A#1~ A#2! G2"),
+		pattern("Da Funk", 111, "A#1~ F3 D2~ C3 A#2!~ G2 F#1!~ G#2 A#2~ A1 C3~ D3!~ F2 D2~ F1~ D#2"),
+		pattern("Acperience 1", 136, "G2!~ G2 F#2!~ E1!~ F1!~ E1!~ C1!~ C#2! A1! G2~ G3! G3!~ F#2~ E2!~ D2~ G2"),
+		pattern("Confusion (Blade)", 138, "G2! G2~ G1~ G2 - A#1!~ A#2 - A#1! - A#2~ A#2 A#2! A#1 - A#2!~"),
+		pattern("Everybody Needs a 303", 132, "D2! D2 C2~ D2 G2! D2 D2 D2 C3!~ D2 F2~ D2 A2! C3~ D2 C3!"),
+		pattern("Voodoo Ray", 124, "- - E2! - C#3! C#3~ A2! - - A2~ A1 - A2! G2!~ G2~ G1!"),
+		pattern("Acid Phase", 138, "B2!~ B2 C#1! G#2! D1!~ D#2 D1 - C#3~ F#1 C#2 - G#2!~ D1 G#2 -"),
+		pattern("Acid Thunder", 126, "D#2!~ D#2 F#2!~ E2 E2 E2 G2!~ G1 G2 C3!~ C2 B2~ D2 D2 D#2!~ D#1"),
+		pattern("Flow Coma", 130, "A1!~ C3~ E3! - G2~ A2!~ D3 - A1!~ E2~ F3! - G2~ E2!~ D2 A1!"),
+		pattern("Stakker Humanoid", 126, "F2!~ F3 - F2~ F1! - F2~ G#2! - C2 F1~ C2! - D#3~ C2 -"),
+		pattern("This Is Acid", 125, "E2! E1 E2!~ G2 E2! - B1~ E2! E2 D2!~ E2 G2! - E1~ B2!~ G2"),
+		pattern("Land of Confusion", 124, "C2! C2~ C3! - D#2~ C2 G2! - A#1~ C2! C3~ G2 D#2! - A#1~ C2!"),
+		pattern("Box Energy", 124, "A1! - A2~ A1! C2!~ A1 - G1~ A1! A2~ E2! A1 G2!~ E2 C2~ A1"),
+		pattern("Don't Laugh", 128, "F1! F1~ F2! F1 G#1!~ F1 - C2! F1~ F2! D#2~ C2! F1 G#1!~ C2~ F1"),
+		pattern("Acid Eiffel", 128, "D2!~ A2 F2!~ D3 A2~ F2 D2! C3!~ A2~ F2 D2! A1~ D2 F2!~ A2~ D3"),
+		pattern("No Way Back", 122, "C2!~ D#2~ G2 C3! A#2~ G2 C2~ D#2! F2~ G2 C2~ G#2! G2~ D#2 C2 C2!"),
+		pattern("I've Lost Control", 122, "C2!~ C3~ D#2! C2 G#1~ C2! C2~ A#2! C2 C3!~ G2 C2!~ D#2 C2! C1~ C2!"),
+		pattern("What Time Is Love?", 120, "E2!~ G3 E2 B1!~ E2 F#2 G2!~ E2 E2!~ A3 G2 E2!~ D2 E2 B2!~ E2"),
+		pattern("The First Rebirth", 142, "F2!~ F3 G#2! C3~ F2! F3!~ D#3 C3~ G#2! F2~ C3! D#3~ F3! C3!~ G#2~ F2"),
+		pattern("Rez", 132, "D2! F2~ A2! D3~ C3 A2!~ F2 D2!~ A2 C3!~ A2 F2! G2~ A2! F2~ D2"),
+		pattern("Set Up 707", 134, "G1! G2~ A#2! G1 - D2!~ G2 G1! F2~ G2! A#2~ G1 - C2!~ D2~ G1"),
+		pattern("Plasticine", 130, "C2! - C2~ C3! - G2~ C2! - D#2~ C2! - A#1~ C2! C3~ G2 -"),
+		pattern("Analogue Bubblebath", 132, "A2!~ E3 C3!~ A2 G2~ E2! A1~ C2! E2~ G2! A2!~ C3 B2~ G2! E2~ A2"),
+		pattern("Digeridoo", 140, "E1! E1~ E2! E1 G1!~ E1 E2!~ D2 E1! E1~ B1! E2!~ G2 E1! D2~ E1"),
+		pattern("We Are Phuture", 124, "A1! A2~ A1 - C2!~ A1 E2! - A1~ G2! E2~ C2 A1! - G1~ A2!"),
+		pattern("Cafe del Mar", 134, "G2!~ A#2 D3!~ G3 F3!~ D3 A#2!~ G2 C3!~ D#3 G3!~ F3 D3!~ A#2 C3~ D3"),
+		pattern("Acid Over", 125, "F#1! F#2~ F#1 A1!~ F#1 - C#2! F#1~ E2! F#2~ C#2 A1! - E1~ F#2!~ A1")
+	],
+	Grooves: [
 		pattern("Squelch Runner", 136, "A1! A2~ C2 A1! E2!~ G2 A1 C3!~ A1 A2! G2!~ E2 D2! C2~ A1! G1~"),
 		pattern("Warehouse", 124, "A1! A1 A2!~ A1 - A1 C2~ A1! A1 A2!~ G2 - A1! E2~ G2! A1"),
 		pattern("Jack the Box", 122, "F1! F1 - F2!~ F1 - G#1~ F1! F1 - D#2!~ F2 - F1 C2!~ A#1"),

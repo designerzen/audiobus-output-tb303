@@ -24,6 +24,12 @@ Built to capture the physical behavior of a real Roland TB-303 rather than a gen
 pnpm add github:designerzen/audiobus-output-tb303
 ```
 
+The panel's controls come from another Git-hosted package, which current pnpm blocks by default. Allow it in the host's `pnpm-workspace.yaml`:
+
+```yaml
+blockExoticSubdeps: false
+```
+
 ## Quick Start
 
 ```ts

@@ -32,9 +32,11 @@ let schedulerTimer: number | null = null
 let scopeSpectrum = false
 let baseOctave = 2
 let shiftHeld = false
+let accentOn = false
 
 let steps: Step[] = ACID_PATTERNS[0].steps.map((step) => ({ ...step }))
 
+const playLabel = document.getElementById("play-label") as HTMLElement
 const playBtn = document.getElementById("play-btn") as HTMLButtonElement
 const bpmInput = document.getElementById("bpm") as HTMLInputElement
 const bpmOut = document.getElementById("bpm-out") as HTMLOutputElement
@@ -46,23 +48,19 @@ const randomBtn = document.getElementById("random-btn") as HTMLButtonElement
 const synthMount = document.getElementById("synth-mount") as HTMLElement
 const stepGrid = document.getElementById("step-grid") as HTMLElement
 const scopeCanvas = document.getElementById("scope-canvas") as HTMLCanvasElement
-const scopeModeBtn = document.getElementById("scope-mode") as HTMLButtonElement
+const scopeButtons = document.querySelectorAll<HTMLButtonElement>("[data-scope]")
+const midiBtn = document.getElementById("midi-btn") as HTMLButtonElement
+const synthMessage = document.getElementById("synth-message") as HTMLElement
 const midiStatus = document.getElementById("midi-status") as HTMLElement
 const keyboardEl = document.getElementById("keyboard") as HTMLElement
 const octDownBtn = document.getElementById("oct-down") as HTMLButtonElement
 const octUpBtn = document.getElementById("oct-up") as HTMLButtonElement
 const octLabel = document.getElementById("oct-label") as HTMLElement
-const kbdAccent = document.getElementById("kbd-accent") as HTMLInputElement
+const kbdAccent = document.getElementById("kbd-accent") as HTMLButtonElement
 
-async function ensureAudio(): Promise<void> {
-	if (bootPromise) {
-		await bootPromise
-		if (context?.state === "suspended") {
-			await context.resume()
-		}
-		return
-	}
-	bootPromise = (async () => {
+/** Builds the synth while the audio context is still suspended, so its panel shows straight away. */
+function loadSynth(): Promise<void> {
+	bootPromise ??= (async () => {
 		context = new AudioContext()
 		const groupId = await initializeWamHost(context)
 		plugin = await createTB303Plugin(groupId, context)
@@ -72,14 +70,21 @@ async function ensureAudio(): Promise<void> {
 		analyser.smoothingTimeConstant = 0.78
 		audioNode.connect(analyser)
 		analyser.connect(context.destination)
-
-		const gui = await plugin.createGui()
-		synthMount.replaceChildren(gui)
-		applyPatch(0)
+		synthMount.replaceChildren(await plugin.createGui())
+		applyPatch(Number(patchSelect.value))
 		startScope()
-		void initWebMidi()
-	})()
-	await bootPromise
+	})().catch((error) => {
+		console.error(error)
+		synthMessage.textContent =
+			"The synthesizer couldn’t load. Check your connection, then reload the page."
+		throw error
+	})
+	return bootPromise
+}
+
+/** Browsers only let sound start from a click or key press, so call this from one. */
+async function ensureAudio(): Promise<void> {
+	await loadSynth()
 	if (context?.state === "suspended") {
 		await context.resume()
 	}
@@ -103,6 +108,10 @@ function applyPatch(index: number): void {
 	}
 	const now = context.currentTime
 	for (const id of Object.keys(TB303_PARAMETERS) as TB303ParameterId[]) {
+		// The player's level carries over from one sound to the next.
+		if (id === "volume") {
+			continue
+		}
 		const value = patch.values[id] ?? TB303_PARAMETERS[id].defaultValue
 		audioNode.scheduleEvents({
 			type: WAM_AUTOMATION_EVENT,
@@ -148,7 +157,11 @@ function scheduleStep(stepIndex: number, when: number): void {
 		heldSeqNote = null
 	}
 	const delayMs = Math.max(0, (when - (context?.currentTime ?? when)) * 1000)
-	window.setTimeout(() => highlightStep(stepIndex), delayMs)
+	window.setTimeout(() => {
+		if (playing) {
+			highlightStep(stepIndex)
+		}
+	}, delayMs)
 }
 
 function schedulerTick(): void {
@@ -172,8 +185,10 @@ async function togglePlay(): Promise<void> {
 		}
 		heldSeqNote = null
 		sendMidi([0xb0, 123, 0])
+		// Notes already queued ahead would otherwise start after that and hang.
+		sendMidi([0xb0, 123, 0], nextStepTime)
 		highlightStep(-1)
-		playBtn.textContent = "Play Pattern"
+		playLabel.textContent = "Play"
 		playBtn.classList.remove("playing")
 	} else {
 		playing = true
@@ -181,86 +196,99 @@ async function togglePlay(): Promise<void> {
 		nextStepTime = context!.currentTime + 0.03
 		schedulerTick()
 		schedulerTimer = window.setInterval(schedulerTick, 25)
-		playBtn.textContent = "Stop Pattern"
+		playLabel.textContent = "Stop"
 		playBtn.classList.add("playing")
 	}
 }
 
 // ── Sequencer Grid UI ────────────────────────────────────────────────────────
 const stepElements: HTMLElement[] = []
+const LOWEST_OCTAVE = -1
+const HIGHEST_PITCH = 35
+
+function createPad(kind: string, label: string, on: boolean, toggle: () => boolean) {
+	const pad = document.createElement("button")
+	pad.type = "button"
+	pad.className = `pad pad-${kind}`
+	pad.setAttribute("aria-label", label)
+	pad.setAttribute("aria-pressed", String(on))
+	pad.addEventListener("click", () => {
+		pad.setAttribute("aria-pressed", String(toggle()))
+		markPatternEdited()
+	})
+	return pad
+}
+
+function createStepLabels(): HTMLElement {
+	const labels = document.createElement("div")
+	labels.className = "step-labels"
+	labels.setAttribute("aria-hidden", "true")
+	for (const text of ["Step", "Pitch", "Accent", "Slide"]) {
+		const label = document.createElement("span")
+		label.textContent = text
+		labels.append(label)
+	}
+	return labels
+}
+
+function createStep(step: Step, index: number): HTMLElement {
+	const number = index + 1
+	const cell = document.createElement("div")
+	cell.className = "step"
+	cell.classList.toggle("beat", index % 4 === 0)
+	cell.classList.toggle("rest", !step.gate)
+
+	const notePad = createPad("note", `Step ${number}`, step.gate, () => {
+		step.gate = !step.gate
+		cell.classList.toggle("rest", !step.gate)
+		return step.gate
+	})
+	notePad.textContent = String(number)
+
+	const pitch = document.createElement("input")
+	pitch.type = "range"
+	pitch.className = "pitch"
+	pitch.min = "0"
+	pitch.max = String(HIGHEST_PITCH)
+	pitch.value = String((step.octave - LOWEST_OCTAVE) * 12 + step.note)
+	pitch.setAttribute("aria-label", `Step ${number} pitch`)
+	const pitchName = document.createElement("div")
+	pitchName.className = "pitch-name"
+	pitchName.setAttribute("aria-hidden", "true")
+	const showPitch = () => {
+		const name = `${NOTE_NAMES[step.note].replace("#", "♯")}${step.octave + 2}`
+		pitchName.textContent = name
+		pitch.setAttribute("aria-valuetext", name)
+		pitch.style.setProperty("--at", String(Number(pitch.value) / HIGHEST_PITCH))
+	}
+	pitch.addEventListener("input", () => {
+		const value = Number(pitch.value)
+		step.note = value % 12
+		step.octave = (Math.floor(value / 12) + LOWEST_OCTAVE) as Step["octave"]
+		showPitch()
+		markPatternEdited()
+	})
+	showPitch()
+
+	cell.append(
+		notePad,
+		pitch,
+		pitchName,
+		createPad("accent", `Step ${number} accent`, step.accent, () => (step.accent = !step.accent)),
+		createPad("slide", `Step ${number} slide`, step.slide, () => (step.slide = !step.slide))
+	)
+	return cell
+}
 
 function renderStepGrid(): void {
-	stepGrid.innerHTML = ""
-	stepElements.length = 0
-	steps.forEach((step, idx) => {
-		const cell = document.createElement("div")
-		cell.className = "step"
-
-		const num = document.createElement("div")
-		num.className = "step-num"
-		num.textContent = String(idx + 1).padStart(2, "0")
-
-		const noteSel = document.createElement("select")
-		noteSel.setAttribute("aria-label", `Step ${idx + 1} note`)
-		NOTE_NAMES.forEach((name, pitch) => {
-			const opt = document.createElement("option")
-			opt.value = String(pitch)
-			opt.textContent = name
-			if (pitch === step.note) {
-				opt.selected = true
-			}
-			noteSel.append(opt)
-		})
-		noteSel.addEventListener("change", () => {
-			step.note = Number(noteSel.value)
-		})
-
-		const octSel = document.createElement("select")
-		octSel.setAttribute("aria-label", `Step ${idx + 1} octave`)
-		for (const oct of [-1, 0, 1] as const) {
-			const opt = document.createElement("option")
-			opt.value = String(oct)
-			opt.textContent = oct === -1 ? "−1" : oct === 0 ? "0" : "+1"
-			if (oct === step.octave) {
-				opt.selected = true
-			}
-			octSel.append(opt)
-		}
-		octSel.addEventListener("change", () => {
-			step.octave = Number(octSel.value) as -1 | 0 | 1
-		})
-
-		const gateBtn = document.createElement("button")
-		gateBtn.type = "button"
-		gateBtn.className = `step-btn ${step.gate ? "on-gate" : ""}`
-		gateBtn.textContent = "GATE"
-		gateBtn.addEventListener("click", () => {
-			step.gate = !step.gate
-			gateBtn.classList.toggle("on-gate", step.gate)
-		})
-
-		const accBtn = document.createElement("button")
-		accBtn.type = "button"
-		accBtn.className = `step-btn ${step.accent ? "on-accent" : ""}`
-		accBtn.textContent = "ACC"
-		accBtn.addEventListener("click", () => {
-			step.accent = !step.accent
-			accBtn.classList.toggle("on-accent", step.accent)
-		})
-
-		const slideBtn = document.createElement("button")
-		slideBtn.type = "button"
-		slideBtn.className = `step-btn ${step.slide ? "on-slide" : ""}`
-		slideBtn.textContent = "SLD"
-		slideBtn.addEventListener("click", () => {
-			step.slide = !step.slide
-			slideBtn.classList.toggle("on-slide", step.slide)
-		})
-
-		cell.append(num, noteSel, octSel, gateBtn, accBtn, slideBtn)
-		stepGrid.append(cell)
-		stepElements.push(cell)
-	})
+	stepElements.splice(0, stepElements.length, ...steps.map(createStep))
+	// Narrow screens fold the pattern into two lines, each with its own row names.
+	stepGrid.replaceChildren(
+		createStepLabels(),
+		...stepElements.slice(0, 8),
+		createStepLabels(),
+		...stepElements.slice(8)
+	)
 }
 
 function highlightStep(activeIndex: number): void {
@@ -278,13 +306,18 @@ function startScope(): void {
 	const timeData = new Float32Array(analyser.fftSize)
 	const freqData = new Uint8Array(analyser.frequencyBinCount)
 
+	new ResizeObserver(() => {
+		scopeCanvas.width = Math.round(scopeCanvas.clientWidth * devicePixelRatio)
+		scopeCanvas.height = Math.round(scopeCanvas.clientHeight * devicePixelRatio)
+	}).observe(scopeCanvas)
+
 	const draw = () => {
 		requestAnimationFrame(draw)
 		if (!analyser) {
 			return
 		}
 		const { width, height } = scopeCanvas
-		ctx2d.fillStyle = "#140a08"
+		ctx2d.fillStyle = "#1b0d0a"
 		ctx2d.fillRect(0, 0, width, height)
 
 		// Grid lines
@@ -327,7 +360,7 @@ function startScope(): void {
 			}
 			const span = 512
 			ctx2d.strokeStyle = "#ff6a45"
-			ctx2d.lineWidth = 2
+			ctx2d.lineWidth = 2 * devicePixelRatio
 			ctx2d.beginPath()
 			for (let i = 0; i < span; i++) {
 				const x = (i / (span - 1)) * width
@@ -346,31 +379,31 @@ function startScope(): void {
 
 // ── Playable Keyboard & QWERTY ───────────────────────────────────────────────
 const KEY_LAYOUT = [
-	{ semitone: 0, black: false, kbd: "z" },
-	{ semitone: 1, black: true, kbd: "s" },
-	{ semitone: 2, black: false, kbd: "x" },
-	{ semitone: 3, black: true, kbd: "d" },
-	{ semitone: 4, black: false, kbd: "c" },
-	{ semitone: 5, black: false, kbd: "v" },
-	{ semitone: 6, black: true, kbd: "g" },
-	{ semitone: 7, black: false, kbd: "b" },
-	{ semitone: 8, black: true, kbd: "h" },
-	{ semitone: 9, black: false, kbd: "n" },
-	{ semitone: 10, black: true, kbd: "j" },
-	{ semitone: 11, black: false, kbd: "m" },
-	{ semitone: 12, black: false, kbd: "," },
-	{ semitone: 13, black: true, kbd: "l" },
-	{ semitone: 14, black: false, kbd: "." },
-	{ semitone: 15, black: true, kbd: ";" },
-	{ semitone: 16, black: false, kbd: "/" },
-	{ semitone: 17, black: false, kbd: "" },
-	{ semitone: 18, black: true, kbd: "" },
-	{ semitone: 19, black: false, kbd: "" },
-	{ semitone: 20, black: true, kbd: "" },
-	{ semitone: 21, black: false, kbd: "" },
-	{ semitone: 22, black: true, kbd: "" },
-	{ semitone: 23, black: false, kbd: "" },
-	{ semitone: 24, black: false, kbd: "" }
+	{ semitone: 0, black: false, kbd: "z", code: "KeyZ" },
+	{ semitone: 1, black: true, kbd: "s", code: "KeyS" },
+	{ semitone: 2, black: false, kbd: "x", code: "KeyX" },
+	{ semitone: 3, black: true, kbd: "d", code: "KeyD" },
+	{ semitone: 4, black: false, kbd: "c", code: "KeyC" },
+	{ semitone: 5, black: false, kbd: "v", code: "KeyV" },
+	{ semitone: 6, black: true, kbd: "g", code: "KeyG" },
+	{ semitone: 7, black: false, kbd: "b", code: "KeyB" },
+	{ semitone: 8, black: true, kbd: "h", code: "KeyH" },
+	{ semitone: 9, black: false, kbd: "n", code: "KeyN" },
+	{ semitone: 10, black: true, kbd: "j", code: "KeyJ" },
+	{ semitone: 11, black: false, kbd: "m", code: "KeyM" },
+	{ semitone: 12, black: false, kbd: ",", code: "Comma" },
+	{ semitone: 13, black: true, kbd: "l", code: "KeyL" },
+	{ semitone: 14, black: false, kbd: ".", code: "Period" },
+	{ semitone: 15, black: true, kbd: ";", code: "Semicolon" },
+	{ semitone: 16, black: false, kbd: "/", code: "Slash" },
+	{ semitone: 17, black: false, kbd: "", code: "" },
+	{ semitone: 18, black: true, kbd: "", code: "" },
+	{ semitone: 19, black: false, kbd: "", code: "" },
+	{ semitone: 20, black: true, kbd: "", code: "" },
+	{ semitone: 21, black: false, kbd: "", code: "" },
+	{ semitone: 22, black: true, kbd: "", code: "" },
+	{ semitone: 23, black: false, kbd: "", code: "" },
+	{ semitone: 24, black: false, kbd: "", code: "" }
 ]
 
 const keyButtons = new Map<number, HTMLElement>()
@@ -383,7 +416,7 @@ function noteOn(midi: number, accent: boolean): void {
 }
 
 function noteOff(midi: number): void {
-	sendMidi([0x80, midi, 0])
+	void ensureAudio().then(() => sendMidi([0x80, midi, 0]))
 }
 
 function buildKeyboard(): void {
@@ -392,7 +425,9 @@ function buildKeyboard(): void {
 	for (const item of KEY_LAYOUT) {
 		const el = document.createElement("button")
 		el.type = "button"
-		el.className = `key ${item.black ? "black" : "white"}`
+		el.className = `key ${item.black ? "black" : "white"} ${item.semitone > 12 ? "upper" : ""}`
+		el.setAttribute("aria-label", `${NOTE_NAMES[item.semitone % 12]}, key ${item.semitone + 1}`)
+		el.tabIndex = -1
 		el.textContent = item.kbd ? item.kbd.toUpperCase() : ""
 		const getMidi = () => (baseOctave + 1) * 12 + item.semitone
 
@@ -402,7 +437,7 @@ function buildKeyboard(): void {
 			const midi = getMidi()
 			el.dataset.activeMidi = String(midi)
 			el.classList.add("active")
-			noteOn(midi, kbdAccent.checked || shiftHeld)
+			noteOn(midi, accentOn || shiftHeld)
 		})
 		const release = () => {
 			const midi = Number(el.dataset.activeMidi)
@@ -420,63 +455,87 @@ function buildKeyboard(): void {
 	}
 }
 
+// A clicked button would keep focus and take the next press of Space from the transport.
+document.addEventListener("mousedown", (event) => {
+	if ((event.target as Element).closest("button")) {
+		event.preventDefault()
+	}
+})
+
 window.addEventListener("keydown", (event) => {
 	if (event.key === "Shift") {
 		shiftHeld = true
 		return
 	}
-	const tag = (event.target as HTMLElement)?.tagName
-	if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
+	// The panel's controls sit in a shadow tree, so look past the event's own target.
+	const target = event.composedPath()[0]
+	if (
+		event.ctrlKey ||
+		event.metaKey ||
+		event.altKey ||
+		(target instanceof Element &&
+			target.matches("select, textarea, input:not([type='range'])"))
+	) {
 		return
 	}
 	if (event.code === "Space") {
+		if (target instanceof Element && target.matches("button, a, [role='radio']")) {
+			return
+		}
 		event.preventDefault()
-		void togglePlay()
+		if (!event.repeat) {
+			void togglePlay()
+		}
 		return
 	}
-	if (event.repeat) {
-		return
-	}
-	const k = event.key.toLowerCase()
-	const entry = KEY_LAYOUT.find((item) => item.kbd === k)
+	const entry = KEY_LAYOUT.find((item) => item.code && item.code === event.code)
 	if (!entry) {
 		return
 	}
+	event.preventDefault()
+	if (activeKeys.has(event.code)) {
+		return
+	}
 	const midi = (baseOctave + 1) * 12 + entry.semitone
-	activeKeys.set(k, midi)
+	activeKeys.set(event.code, midi)
 	keyButtons.get(entry.semitone)?.classList.add("active")
-	noteOn(midi, kbdAccent.checked || shiftHeld)
+	noteOn(midi, accentOn || shiftHeld)
 })
 
+function releaseKey(code: string): void {
+	const midi = activeKeys.get(code)
+	if (midi === undefined) {
+		return
+	}
+	activeKeys.delete(code)
+	const entry = KEY_LAYOUT.find((item) => item.code === code)
+	if (entry) {
+		keyButtons.get(entry.semitone)?.classList.remove("active")
+	}
+	noteOff(midi)
+}
 window.addEventListener("keyup", (event) => {
 	if (event.key === "Shift") {
 		shiftHeld = false
 		return
 	}
-	const k = event.key.toLowerCase()
-	const midi = activeKeys.get(k)
-	if (midi !== undefined) {
-		activeKeys.delete(k)
-		const entry = KEY_LAYOUT.find((item) => item.kbd === k)
-		if (entry) {
-			keyButtons.get(entry.semitone)?.classList.remove("active")
-		}
-		noteOff(midi)
+	releaseKey(event.code)
+})
+window.addEventListener("blur", () => {
+	shiftHeld = false
+	for (const code of [...activeKeys.keys()]) {
+		releaseKey(code)
 	}
 })
 
 // ── Web MIDI Input ───────────────────────────────────────────────────────────
-async function initWebMidi(): Promise<void> {
-	if (!("requestMIDIAccess" in navigator)) {
-		midiStatus.textContent = "MIDI: Unsupported"
-		return
-	}
+async function connectMidi(): Promise<void> {
 	try {
 		const access = await navigator.requestMIDIAccess()
+		await ensureAudio()
 		const bindInputs = () => {
-			let count = 0
-			for (const input of access.inputs.values()) {
-				count++
+			const inputs = [...access.inputs.values()].filter((input) => input.state === "connected")
+			for (const input of inputs) {
 				input.onmidimessage = (ev: MIDIMessageEvent) => {
 					const data = ev.data
 					if (data && data.length >= 2) {
@@ -484,13 +543,15 @@ async function initWebMidi(): Promise<void> {
 					}
 				}
 			}
-			midiStatus.textContent = count > 0 ? `MIDI: ${count} connected` : "MIDI: Waiting"
-			midiStatus.classList.toggle("active", count > 0)
+			midiStatus.textContent = inputs.length
+				? `Playing from ${inputs.map((input) => input.name ?? "MIDI device").join(", ")}`
+				: "Plug in a MIDI device to play it here."
 		}
 		bindInputs()
 		access.onstatechange = bindInputs
+		midiBtn.hidden = true
 	} catch {
-		midiStatus.textContent = "MIDI: Blocked"
+		midiStatus.textContent = "MIDI is blocked. Allow it in your browser’s site settings."
 	}
 }
 
@@ -501,6 +562,20 @@ ACID_PATTERNS.forEach((pat, i) => {
 	opt.textContent = pat.name
 	patternSelect.append(opt)
 })
+const editedOption = document.createElement("option")
+editedOption.value = "edited"
+editedOption.textContent = "Your pattern"
+editedOption.hidden = true
+patternSelect.append(editedOption)
+
+function markPatternEdited(): void {
+	editedOption.hidden = false
+	patternSelect.value = "edited"
+}
+function showTempo(): void {
+	bpmInput.value = String(bpm)
+	bpmOut.textContent = `${bpm} BPM`
+}
 ACID_PATCHES.forEach((patch, i) => {
 	const opt = document.createElement("option")
 	opt.value = String(i)
@@ -511,7 +586,7 @@ ACID_PATCHES.forEach((patch, i) => {
 playBtn.addEventListener("click", () => void togglePlay())
 bpmInput.addEventListener("input", () => {
 	bpm = Number(bpmInput.value)
-	bpmOut.textContent = String(bpm)
+	showTempo()
 })
 swingInput.addEventListener("input", () => {
 	swing = Number(swingInput.value)
@@ -522,8 +597,7 @@ patternSelect.addEventListener("change", () => {
 	if (pat) {
 		steps = pat.steps.map((step) => ({ ...step }))
 		bpm = pat.bpm
-		bpmInput.value = String(bpm)
-		bpmOut.textContent = String(bpm)
+		showTempo()
 		renderStepGrid()
 	}
 })
@@ -533,23 +607,32 @@ patchSelect.addEventListener("change", () => {
 randomBtn.addEventListener("click", () => {
 	steps = randomAcidSteps()
 	renderStepGrid()
+	markPatternEdited()
 })
-scopeModeBtn.addEventListener("click", () => {
-	scopeSpectrum = !scopeSpectrum
-	scopeModeBtn.textContent = scopeSpectrum ? "Spectrum" : "Waveform"
+scopeButtons.forEach((button) =>
+	button.addEventListener("click", () => {
+		scopeSpectrum = button.dataset.scope === "spectrum"
+		scopeButtons.forEach((other) =>
+			other.setAttribute("aria-pressed", String(other === button))
+		)
+	})
+)
+kbdAccent.addEventListener("click", () => {
+	accentOn = !accentOn
+	kbdAccent.setAttribute("aria-pressed", String(accentOn))
 })
+midiBtn.hidden = !("requestMIDIAccess" in navigator)
+midiBtn.addEventListener("click", () => void connectMidi())
 octDownBtn.addEventListener("click", () => {
 	baseOctave = Math.max(0, baseOctave - 1)
-	octLabel.textContent = `C${baseOctave}`
+	octLabel.textContent = `Octave ${baseOctave}`
 })
 octUpBtn.addEventListener("click", () => {
 	baseOctave = Math.min(5, baseOctave + 1)
-	octLabel.textContent = `C${baseOctave}`
+	octLabel.textContent = `Octave ${baseOctave}`
 })
 
-bpmInput.value = String(bpm)
-bpmOut.textContent = String(bpm)
+showTempo()
 renderStepGrid()
 buildKeyboard()
-// Mount the WAM2 synth automatically if user clicks anywhere inside the synth mount
-synthMount.addEventListener("pointerdown", () => void ensureAudio(), { once: true })
+loadSynth().catch(() => {})

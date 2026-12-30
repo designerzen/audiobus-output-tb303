@@ -29,22 +29,25 @@ export const TB303_STYLE = `
 		background: linear-gradient(135deg, #dfe2dc, #c8cdc8 55%, #d9dcd6);
 		box-shadow: inset 0 1px 1px #fffb;
 	}
-	.module { background: #ffffff2e; }
-	/* These screens show lines rather than filled areas. */
-	.module:is([data-module="oscillator"], [data-module="distortion"], [data-module="delay"]) .trace { fill: none; }
-	.module[data-module="delay"] .trace { stroke-width: 3; }
-	.hint { margin: 0; color: var(--synth-ink-dim); font-size: 0.8125rem; line-height: 1.5; }
-	.hint + .hint { margin-block-start: 6px; }
-	.hint strong { color: var(--synth-ink); }
-	.playing { flex: 1 1 9rem; align-self: center; }
-	.module[data-module="output"] .knobs { gap: 8px 14px; }
-	@container (min-width: 54rem) {
-		.module { grid-column: span 4; }
+	.module { padding: 12px 14px 8px; background: #ffffff2e; }
+	/* The added modules carry their switch on the title line, so every knob row lines up. */
+	.module:not([data-module="bass-line"]) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(calc(var(--synth-target) + 6px), auto) 1fr; align-items: center; gap: 8px 12px; }
+	.module:not([data-module="bass-line"]) legend { grid-row: 1; line-height: var(--synth-target); }
+	.module:not([data-module="bass-line"]) .choices { grid-row: 1; justify-content: end; }
+	.module:not([data-module="bass-line"]) .choice { flex: 0 1 auto; display: flex; align-items: center; gap: 8px; }
+	.module:not([data-module="bass-line"]) .knobs { grid-column: 1 / -1; }
+	[data-module="distortion"] .choice .caption { display: none; }
+	ag-segmented ui-segmented-control-item { gap: 6px; }
+	@container (min-width: 43rem) {
+		.module[data-module="bass-line"], .module[data-module="delay"] { grid-column: 1 / -1; }
 	}
-	@supports (color: color-contrast(white vs black, white)) {
-		.hint { color: color-contrast(#c8cdc8 vs var(--synth-ink-dim), white, black to AA); }
-	}
-	@media (forced-colors: active) {
-		.hint, .hint strong { color: CanvasText; }
+	@container (min-width: 58rem) {
+		.module, .module[data-module="delay"] { grid-column: span 4; }
+		.module[data-module="bass-line"] { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 10px 20px; }
+		[data-module="bass-line"] legend { grid-column: 1; grid-row: 1; }
+		[data-module="bass-line"] .scope { grid-column: 1; grid-row: 2; }
+		[data-module="bass-line"] .choices { grid-column: 1; grid-row: 3; }
+		[data-module="bass-line"] .choice { max-inline-size: none; }
+		[data-module="bass-line"] .knobs { grid-column: 2; grid-row: 1 / 4; }
 	}
 `

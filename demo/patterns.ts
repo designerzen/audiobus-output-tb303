@@ -34,7 +34,7 @@ export const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A",
 
 export const ACID_PATTERNS: AcidPattern[] = [
 	{
-		name: "Higher State of Consciousness",
+		name: "Higher State",
 		bpm: 126,
 		steps: [
 			// Iconic Josh Wink 1995 G / B / octave-down chained-slide acid pattern
@@ -57,7 +57,7 @@ export const ACID_PATTERNS: AcidPattern[] = [
 		]
 	},
 	{
-		name: "Acid Tracks (Classic)",
+		name: "Acid Tracks",
 		bpm: 126,
 		steps: [
 			s(0, 0, true, true, false),
@@ -101,7 +101,7 @@ export const ACID_PATTERNS: AcidPattern[] = [
 		]
 	},
 	{
-		name: "Hollow Square Funk",
+		name: "Hollow Funk",
 		bpm: 122,
 		steps: [
 			s(2, 0, true, true, false),
@@ -123,7 +123,7 @@ export const ACID_PATTERNS: AcidPattern[] = [
 		]
 	},
 	{
-		name: "Devil Fish Scream",
+		name: "Screamer",
 		bpm: 144,
 		steps: [
 			s(4, -1, true, true, false),
@@ -145,7 +145,7 @@ export const ACID_PATTERNS: AcidPattern[] = [
 		]
 	},
 	{
-		name: "Hypnotic Minimal",
+		name: "Hypnotic",
 		bpm: 128,
 		steps: [
 			s(0, 0, true, true, false),
@@ -170,7 +170,7 @@ export const ACID_PATTERNS: AcidPattern[] = [
 
 export const ACID_PATCHES: AcidPatch[] = [
 	{
-		name: "Higher State (Mackie CR-1604)",
+		name: "Higher State",
 		values: {
 			waveform: 1,
 			tuning: 0,
@@ -192,7 +192,7 @@ export const ACID_PATCHES: AcidPatch[] = [
 		}
 	},
 	{
-		name: "Stock Acid Saw",
+		name: "Classic saw",
 		values: {
 			waveform: 0,
 			tuning: 0,
@@ -214,7 +214,7 @@ export const ACID_PATCHES: AcidPatch[] = [
 		}
 	},
 	{
-		name: "Hollow Q8 Square",
+		name: "Hollow square",
 		values: {
 			waveform: 1,
 			tuning: 0,
@@ -237,7 +237,7 @@ export const ACID_PATCHES: AcidPatch[] = [
 		}
 	},
 	{
-		name: "Devil Fish Scream",
+		name: "Screamer",
 		values: {
 			waveform: 0,
 			tuning: 0,
@@ -260,7 +260,7 @@ export const ACID_PATCHES: AcidPatch[] = [
 		}
 	},
 	{
-		name: "DS-1 Acid Fuzz",
+		name: "Fuzz",
 		values: {
 			waveform: 0,
 			tuning: 0,
@@ -282,7 +282,7 @@ export const ACID_PATCHES: AcidPatch[] = [
 		}
 	},
 	{
-		name: "Deep Sub Bass",
+		name: "Sub bass",
 		values: {
 			waveform: 1,
 			tuning: 0,
@@ -304,7 +304,7 @@ export const ACID_PATCHES: AcidPatch[] = [
 		}
 	},
 	{
-		name: "Dub Acid Delay",
+		name: "Dub echo",
 		values: {
 			waveform: 0,
 			tuning: 0,

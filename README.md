@@ -1,6 +1,6 @@
 # audiobus-output-tb303
 
-An authentic, circuit-modelled **TB-303** Web Audio Module (**WAM2**) bass synthesizer with **Devil Fish** mods, 4× oversampled analog DSP, interactive silver-face GUI with live SVG scopes, and a playable 16-step acid sequencer demo.
+An authentic, circuit-modelled **TB-303** Web Audio Module (**WAM2**) bass synthesizer with **Devil Fish** mods, 4× oversampled analog DSP, a silver front panel laid out like the hardware, and a playable 16-step acid sequencer demo.
 
 **[Live Demo →](https://designerzen.github.io/audiobus-output-tb303/)**
 
@@ -11,7 +11,7 @@ Built to capture the physical behavior of a real Roland TB-303 rather than a gen
 - **Q8 Saw-to-Square Waveshaper & Free-Running VCO:** PolyBLEP sawtooth with finite reset flyback and subtle curvature, 6-bit R-2R pitch DAC micro-tolerances, and a modelled Q8 single-transistor saturating stage with pitch-dependent duty cycle, curved ramp-crossing transition, C11/R45 high-pass droop, and RMS-matched Saw/Square balance.
 - **IC12 (CD4066) / C35 Continuous Slide Circuit:** Pitch CV evolves continuously on capacitor C35—fast ~120 µs CD4066 settling on non-slid notes, and voltage- and direction-dependent exponential RC glide on tied notes (60 ms stock, 20–360 ms Devil Fish) with no envelope reset.
 - **C18/C19 Nonlinear Diode Ladder (4× Oversampled):** Models bidirectional interstage loading with the real capacitor ratio (`C18 = 0.018 µF`, `C19 = C24 = C26 = 0.033 µF`), trapezoidal integration + bounded Newton-Raphson feedback solver, subtle Q12/Q13 differential-pair asymmetry, Stinchcombe's RC coupling pole/zero network (C17 placed physically before the nonlinear core), and a 127-tap Blackman-windowed sinc decimator.
-- **Stock vs. Devil Fish Filter Modes:**
+- **Stock vs. Devil Fish Filter Modes** (*Original* and *Extended* on the panel):
   - **Stock:** Authentic razor-edge resonance ceiling (`k_max = 18.1` — wet, shrieking acid squelch from 1–5 kHz without breaking into pure bass self-oscillation) and tight ~92 Hz C17 bass coupling.
   - **Devil Fish:** Extended cutoff/EnvMod range, screaming self-oscillation (`k_max = 24.5`), deeper ~28.6 Hz bass coupling, and pre-filter **VCF Overdrive** (R62 mod).
 - **D24 / R46 / VR4B (50 kΩ) / C13 / R72 / Q10 Gimmick Accent Sweep:** Models the dual-gang resonance/accent RC network with progressive upper-half VR4B taper, D24 forward drop, Q10 base conduction knee (~0.6 V) for clean accent tails, and inter-note C13 charge accumulation across consecutive accented 16th notes.
@@ -40,7 +40,7 @@ const plugin = await createTB303Plugin(groupId, context)
 
 plugin.audioNode.connect(context.destination)
 
-// Mount the silver-face front panel with live SVG scopes
+// Mount the front panel
 const gui = await plugin.createGui()
 document.querySelector("#synth")!.append(gui)
 
@@ -72,38 +72,42 @@ plugin.audioNode.scheduleEvents({
 | **CC 64 / CC 65** | Sustain / Portamento |
 | **CC 120 / CC 123** | All Sound Off / All Notes Off |
 
+## Front Panel
+
+The top row holds the hardware's own controls in their original order: Tuning, Cutoff, Resonance, Env mod, Decay and Accent, with Waveform and Volume. Its screen shows the filter at rest (solid) and as a note starts (dotted). **Mods**, **Distortion** and **Delay** sit below and are additions to the original.
+
 ## Parameters
 
 All parameters default to **stock Roland TB-303** calibration out of the box:
 
 | Module | Parameter ID | Range | Default | Notes |
 | --- | --- | --- | --- | --- |
-| **Oscillator** | `waveform` | `0` Saw, `1` Square | `0` | Sawtooth or Q8 waveshaped hollow square |
+| **Bass line** | `waveform` | `0` Saw, `1` Square | `0` | Sawtooth or Q8 waveshaped hollow square |
 | | `tuning` | −700 .. +700 cents | `0` | Master fine/coarse tuning |
-| | `slideTime` | 0.02 .. 0.36 s | `0.06` | Hardware C35 slide (60 ms stock, up to 360 ms Devil Fish) |
-| **Filter** | `filterMode` | `0` Stock, `1` Devil Fish | `0` | Stock liquid squelch vs. self-oscillating Devil Fish + deep bass |
 | | `cutoff` | 180 .. 3200 Hz | `550` | Logarithmic resonant peak frequency |
 | | `resonance` | 0 .. 1 | `0.65` | Feedback Q & VR4B gimmick sweep taper |
-| | `overdrive` | 0 .. 1 | `0` | Pre-filter VCF Overdrive (Devil Fish R62 mod, up to +17.5 dB) |
-| **Envelope** | `envMod` | 0 .. 1 | `0.55` | Filter envelope depth (with authentic negative resting-floor shift) |
+| | `envMod` | 0 .. 1 | `0.55` | Filter envelope depth (with authentic negative resting-floor shift) |
 | | `decay` | 0.2 .. 2.5 s | `0.45` | Normal MEG decay time to 10% |
 | | `accent` | 0 .. 1 | `0.65` | Accent gimmick sweep & VCA boost amount |
+| | `volume` | 0 .. 1 | `0.65` | Master output gain |
+| **Mods** | `filterMode` | `0` Original, `1` Extended | `0` | Stock liquid squelch vs. self-oscillating Devil Fish + deep bass |
+| | `overdrive` | 0 .. 1 | `0` | Pre-filter VCF Overdrive (Devil Fish R62 mod, up to +17.5 dB) |
+| | `slideTime` | 0.02 .. 0.36 s | `0.06` | Hardware C35 slide (60 ms stock, up to 360 ms Devil Fish) |
 | | `accentDecay` | 0.06 .. 0.6 s | `0.2` | Accented MEG decay time (200 ms stock, variable Devil Fish) |
-| **Distortion** | `distMode` | `0` Overdrive, `1` Diode, `2` Foldback, `3` Mackie | `0` | 4× oversampled acid pedal & CR-1604 console overdrive |
+| **Distortion** | `distMode` | `0` Soft (overdrive), `1` Hard (diode), `2` Fold, `3` Console (Mackie) | `0` | 4× oversampled acid pedal & CR-1604 console overdrive |
 | | `threshold` | 0 .. 1 | `0` | Drive amount (`0` = true bypass) |
 | | `shape` | 0 .. 1 | `0.5` | Clipping asymmetry / foldback shape |
 | | `tone` | 0 .. 1 | `0.65` | Post-distortion tone filter (700 Hz – 16 kHz) |
-| **Delay** | `delaySend` | 0 .. 1 | `0` | Delay send level |
+| **Delay** | `delayTime` | 0.01 .. 2 s | `0.45` | Fractional interpolated delay time |
 | | `delayFeedback` | 0 .. 0.85 | `0` | Delay feedback amount |
-| | `delayTime` | 0.01 .. 2 s | `0.45` | Fractional interpolated delay time |
-| **Output** | `volume` | 0 .. 1 | `0.65` | Master output gain |
+| | `delaySend` | 0 .. 1 | `0` | Delay send level |
 
 ## Entry Points
 
 - `audiobus-output-tb303` — full package (`createTB303Plugin`, `createTB303Gui`, `destroyTB303Gui`, `initializeWamHost`, parameters, descriptor, processor)
 - `audiobus-output-tb303/parameters` — parameter definitions, control groups & WAM2 descriptor
 - `audiobus-output-tb303/processor` — self-contained AudioWorklet processor module
-- `audiobus-output-tb303/gui` — silver-face front panel with live SVG scopes
+- `audiobus-output-tb303/gui` — front panel
 - `audiobus-output-tb303/host` — WAM2 host initializer & event constants
 
 ## Development
@@ -112,7 +116,7 @@ Requires Node.js 22.12+ and pnpm.
 
 ```sh
 pnpm install
-pnpm dev          # Launch the interactive Acid Studio demo
+pnpm dev          # Launch the interactive demo
 pnpm type-check   # Strict TypeScript check
 pnpm test         # Run quantitative DSP verification tests
 pnpm build        # Build the static demo site into site/

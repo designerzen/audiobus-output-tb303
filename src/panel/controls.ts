@@ -34,7 +34,7 @@ const signed = (value: number, digits: number) => {
 	const text = Math.abs(value).toFixed(digits)
 	return Number(text) === 0 ? text : `${value < 0 ? "−" : "+"}${text}`
 }
-/** A value as a player reads it: 640 Hz, 1.20 kHz, 250 ms, +7 ct, 30%. */
+/** A value as a player reads it: 640 Hz, 1.20 kHz, 250 ms, +7 cents, 30%. */
 export function formatValue(config: SynthParameter, value: number): string {
 	switch (config.units) {
 		case "Hz":
@@ -46,7 +46,7 @@ export function formatValue(config: SynthParameter, value: number): string {
 				? `${value.toFixed(2)} s`
 				: `${Number((value * 1000).toFixed(value < 0.01 ? 1 : 0))} ms`
 		case "cents":
-			return `${signed(value, 0)} ct`
+			return `${signed(value, 0)} cents`
 		case "oct":
 			return `${config.minValue < 0 ? signed(value, 1) : value.toFixed(1)} oct`
 		case "st":
@@ -177,8 +177,7 @@ export function createChoice(
 			if (WAVE_PATHS[name]) {
 				const icon = svg("svg", { viewBox: "0 0 24 16", "aria-hidden": "true" })
 				icon.append(svg("path", { d: WAVE_PATHS[name] }))
-				item.append(icon, make("span", "sr-only", name))
-				item.title = name
+				item.append(icon, name)
 			} else {
 				item.textContent = name
 			}

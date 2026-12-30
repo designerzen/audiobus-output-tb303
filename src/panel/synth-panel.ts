@@ -33,6 +33,8 @@ export interface SynthPanelOptions<Id extends string, Group extends string> {
 	groups: Record<Group, readonly Id[]>
 	/** Shorter names for controls whose module already says what they belong to. */
 	captions?: Partial<Record<Id, string>>
+	/** What a control needs from the player, shown when pointing at it. */
+	hints?: Partial<Record<Id, string>>
 	scopes?: Partial<Record<Group, (values: Record<Id, number>) => ScopePaths>>
 	/** The parameter whose knob is drawn larger. */
 	large?: Id
@@ -54,7 +56,7 @@ export async function createSynthPanel<Id extends string, Group extends string>(
 	node: any,
 	options: SynthPanelOptions<Id, Group>
 ): Promise<{ host: HTMLElement; root: ShadowRoot }> {
-	const { parameters, captions, scopes = {}, beside = [] } = options
+	const { parameters, captions, hints, scopes = {}, beside = [] } = options
 	const [stored] = await Promise.all([
 		node.getParameterValues(),
 		loadDialGadget(),
@@ -80,6 +82,10 @@ export async function createSynthPanel<Id extends string, Group extends string>(
 		const control = config.choices
 			? createChoice(config, caption, change)
 			: createKnob(config, caption, id === options.large, change)
+		const hint = hints?.[id]
+		if (hint) {
+			control.element.title = [hint, control.element.title].filter(Boolean).join(" ")
+		}
 		values[id] = stored[id]?.value ?? config.defaultValue
 		control.set(values[id])
 		setters.set(id, control.set)
@@ -150,6 +156,8 @@ export async function createSynthPanel<Id extends string, Group extends string>(
 	host.dataset.dynamicGui = ""
 	const panel = make("section", "panel", modules)
 	panel.setAttribute("aria-label", options.label)
+	// Lets a page that supplies its own case restyle this one.
+	panel.setAttribute("part", "panel")
 	const root = host.attachShadow({ mode: "open" })
 	root.append(make("style", "", `${PANEL_STYLE}${options.style}`), panel)
 	disposers.set(host, () => node.removeEventListener(WAM_AUTOMATION_EVENT, onAutomation))

@@ -19,7 +19,7 @@ import {
 	type SoundValues,
 	type Step
 } from "./patterns"
-import { RECORDS, TRANSCRIPTION } from "./records"
+import { RECORD_GROUPS, RECORDS, type RecordedPattern } from "./records"
 import { playStep, sweptCutoff } from "./sequencer"
 
 const PATTERNS = [...RECORDS, ...ACID_PATTERNS]
@@ -652,7 +652,7 @@ function fillSelect(select: HTMLSelectElement, groups: Record<string, { name: st
 		select.append(group)
 	}
 }
-fillSelect(patternSelect, { "From the records": RECORDS, ...PATTERN_GROUPS })
+fillSelect(patternSelect, { ...RECORD_GROUPS, ...PATTERN_GROUPS })
 fillSelect(patchSelect, SOUND_GROUPS)
 const randomSoundOption = new Option("Random sound", "random")
 randomSoundOption.hidden = true
@@ -677,10 +677,10 @@ function showBar(index: number): void {
 }
 function showTranspose(): void {
 	patternTranspose.textContent = transpose
-		? `Plays ${transpose} semitones above the notes shown.`
+		? `Plays ${Math.abs(transpose)} semitones ${transpose > 0 ? "above" : "below"} the notes shown.`
 		: ""
 }
-function selectPattern(pat: AcidPattern): void {
+function selectPattern(pat: AcidPattern | RecordedPattern): void {
 	const copies = new Map<Step[], Step[]>()
 	bars = (pat.bars ?? [pat.steps]).map((bar) => {
 		const copy = copies.get(bar) ?? bar.map((step) => ({ ...step }))
@@ -701,8 +701,12 @@ function selectPattern(pat: AcidPattern): void {
 		applySound(ACID_PATCHES[sound].values)
 	}
 	setSweeping(!!cutoffSweep)
-	patternRecord.hidden = !pat.credit
-	patternCredit.textContent = pat.credit ?? ""
+	patternRecord.hidden = !("transcription" in pat)
+	if ("transcription" in pat) {
+		patternCredit.textContent = pat.credit ?? ""
+		patternSource.textContent = pat.transcription.by
+		patternSource.href = pat.transcription.url
+	}
 	showTranspose()
 	showBar(0)
 	showTempo()
@@ -803,8 +807,8 @@ octUpBtn.addEventListener("click", () => {
 	octLabel.textContent = `Octave ${baseOctave}`
 })
 
-patternSource.textContent = TRANSCRIPTION.by
-patternSource.href = TRANSCRIPTION.url
-selectPattern(PATTERNS[0])
+const opening = RECORDS.findIndex(({ name }) => name === "Higher State of Consciousness")
+patternSelect.value = String(opening)
+selectPattern(PATTERNS[opening])
 buildKeyboard()
 loadSynth().catch(() => {})

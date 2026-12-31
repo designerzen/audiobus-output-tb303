@@ -3,6 +3,7 @@ import {
 	ACID_PATCHES,
 	ACID_PATTERNS,
 	isAudibleSlide,
+	parseSteps,
 	randomAcidSteps,
 	randomSound,
 	type SoundValues,
@@ -43,12 +44,20 @@ function measureAccent(values: SoundValues) {
 }
 
 describe("patterns", () => {
-	it.each(ACID_PATTERNS)("$name has sixteen steps, slides that are heard, and accents", ({ steps }) => {
-		expect(steps).toHaveLength(16)
-		expect(countSlides(steps)).toBeGreaterThanOrEqual(3)
-		expect(countAccents(steps)).toBeGreaterThanOrEqual(3)
-		// A slide into a rest or the same note would look set but do nothing.
-		expect(steps.filter((step) => step.slide).length - countSlides(steps)).toBeLessThanOrEqual(1)
+	// Only what the hardware can play: how many slides, ties or accents a line has is up to the line.
+	it.each(ACID_PATTERNS)("$name fits the hardware", ({ steps }) => {
+		expect(steps.length).toBeGreaterThanOrEqual(1)
+		expect(steps.length).toBeLessThanOrEqual(16)
+		expect(steps.some((step) => step.gate)).toBe(true)
+	})
+	it("reads short patterns, ties, rests and the top C, and rejects what the hardware lacks", () => {
+		const steps = parseSteps("A1~ A1 - C4! B3")
+		expect(steps).toHaveLength(5)
+		expect(steps[0]).toEqual({ note: 9, octave: -1, gate: true, accent: false, slide: true })
+		expect(steps[2].gate).toBe(false)
+		expect(steps[3]).toMatchObject({ note: 0, octave: 2, accent: true })
+		expect(() => parseSteps("C#4")).toThrow()
+		expect(() => parseSteps("C2 ".repeat(17))).toThrow()
 	})
 	it("always gives a random pattern slides and stacked accents", () => {
 		for (let i = 0; i < 500; i++) {
@@ -76,9 +85,10 @@ describe("slides through the sequencer", () => {
 		const proc = createProcessor()
 		let held: number | null = null
 		// Start on the last step, so its slide into the first is covered too.
-		for (let n = 15; n < 32; n++) {
-			const index = n % 16
-			const previous = (index + 15) % 16
+		const length = steps.length
+		for (let n = length - 1; n < length * 2; n++) {
+			const index = n % length
+			const previous = (index + length - 1) % length
 			const from = proc.pitch
 			const volumeBefore = proc.volumeEnvelope
 			const result = playStep(steps[index], 0, STEP, held)
@@ -86,7 +96,7 @@ describe("slides through the sequencer", () => {
 			const early = result.messages.filter(({ time }) => time < 0.01)
 			const late = result.messages.filter(({ time }) => time >= 0.01)
 			renderEvents(proc, 0.01, early)
-			if (n >= 16 && steps[index].gate) {
+			if (n >= length && steps[index].gate) {
 				const progress = (proc.pitch - from) / (proc.targetPitch - from)
 				if (isAudibleSlide(steps, previous)) {
 					expect(progress).toBeGreaterThan(0.2)
@@ -104,6 +114,30 @@ describe("slides through the sequencer", () => {
 				expect(proc.gate).toBe(steps[index].slide)
 			}
 		}
+	})
+})
+
+describe("ties through the sequencer", () => {
+	it("holds a tied note without starting it again, then lets it go", () => {
+		const proc = createProcessor()
+		let held: number | null = null
+		let before = 0
+		parseSteps("A1~ A1~ A1 -").forEach((step, index) => {
+			const result = playStep(step, 0, STEP, held)
+			held = result.held
+			before = proc.mainEnvelope
+			const early = result.messages.filter(({ time }) => time < 0.01)
+			const late = result.messages.filter(({ time }) => time >= 0.01)
+			renderEvents(proc, 0.01, early)
+			if (index === 1 || index === 2) {
+				expect(proc.gate).toBe(true)
+				expect(proc.megAttacking).toBe(false)
+				expect(proc.mainEnvelope).toBeLessThan(before)
+			}
+			renderEvents(proc, STEP - 0.01, late.map(({ time, bytes }) => ({ time: time - 0.01, bytes })))
+		})
+		expect(proc.gate).toBe(false)
+		expect(proc.held).toHaveLength(0)
 	})
 })
 

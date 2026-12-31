@@ -29,6 +29,8 @@ let playing = false
 let bpm = ACID_PATTERNS[0].bpm
 let swing = 0
 let currentStep = 0
+/** Steps since play began, so swing stays on the beat through patterns of odd length. */
+let playedSteps = 0
 let nextStepTime = 0
 let heldSeqNote: number | null = null
 let schedulerTimer: number | null = null
@@ -52,6 +54,9 @@ const patchSelect = document.getElementById("patch-select") as HTMLSelectElement
 const randomBtn = document.getElementById("random-btn") as HTMLButtonElement
 const randomSoundBtn = document.getElementById("random-sound-btn") as HTMLButtonElement
 const synthMount = document.getElementById("synth-mount") as HTMLElement
+const fewerSteps = document.getElementById("fewer-steps") as HTMLButtonElement
+const moreSteps = document.getElementById("more-steps") as HTMLButtonElement
+const lengthOut = document.getElementById("length-out") as HTMLOutputElement
 const stepGrid = document.getElementById("step-grid") as HTMLElement
 const scopeCanvas = document.getElementById("scope-canvas") as HTMLCanvasElement
 const scopeButtons = document.querySelectorAll<HTMLButtonElement>("[data-scope]")
@@ -132,18 +137,18 @@ function applySound(values: SoundValues): void {
 	}
 }
 
-// ── 16-Step Lookahead Sequencer ──────────────────────────────────────────────
-function stepDurationSeconds(stepIndex: number): number {
+// ── Lookahead Sequencer ──────────────────────────────────────────────────────
+function stepDurationSeconds(): number {
 	const sixteenth = 60 / bpm / 4
 	const swingRatio = (swing / 100) * 0.5
-	return stepIndex % 2 === 0 ? sixteenth * (1 + swingRatio) : sixteenth * (1 - swingRatio)
+	return playedSteps % 2 === 0 ? sixteenth * (1 + swingRatio) : sixteenth * (1 - swingRatio)
 }
 
 function scheduleStep(stepIndex: number, when: number): void {
 	const { messages, held } = playStep(
 		steps[stepIndex],
 		when,
-		stepDurationSeconds(stepIndex),
+		stepDurationSeconds(),
 		heldSeqNote
 	)
 	heldSeqNote = held
@@ -163,9 +168,12 @@ function schedulerTick(): void {
 		return
 	}
 	while (nextStepTime < context.currentTime + 0.1) {
+		// The pattern may have been shortened since the last step.
+		currentStep %= steps.length
 		scheduleStep(currentStep, nextStepTime)
-		nextStepTime += stepDurationSeconds(currentStep)
-		currentStep = (currentStep + 1) % 16
+		nextStepTime += stepDurationSeconds()
+		currentStep++
+		playedSteps++
 	}
 }
 
@@ -187,6 +195,7 @@ async function togglePlay(): Promise<void> {
 	} else {
 		playing = true
 		currentStep = 0
+		playedSteps = 0
 		nextStepTime = context!.currentTime + 0.03
 		schedulerTick()
 		schedulerTimer = window.setInterval(schedulerTick, 25)
@@ -198,7 +207,8 @@ async function togglePlay(): Promise<void> {
 // ── Sequencer Grid UI ────────────────────────────────────────────────────────
 const stepElements: HTMLElement[] = []
 const LOWEST_OCTAVE = -1
-const HIGHEST_PITCH = 35
+const MAX_STEPS = 16
+const HIGHEST_PITCH = 36
 
 function createPad(kind: string, label: string, on: boolean, toggle: () => boolean) {
 	const pad = document.createElement("button")
@@ -275,13 +285,15 @@ function createStep(step: Step, index: number): HTMLElement {
 }
 
 function renderStepGrid(): void {
+	lengthOut.textContent = `${steps.length} ${steps.length === 1 ? "step" : "steps"}`
+	fewerSteps.disabled = steps.length === 1
+	moreSteps.disabled = steps.length === MAX_STEPS
 	stepElements.splice(0, stepElements.length, ...steps.map(createStep))
 	// Narrow screens fold the pattern into two lines, each with its own row names.
 	stepGrid.replaceChildren(
 		createStepLabels(),
 		...stepElements.slice(0, 8),
-		createStepLabels(),
-		...stepElements.slice(8)
+		...(steps.length > 8 ? [createStepLabels(), ...stepElements.slice(8)] : [])
 	)
 }
 
@@ -599,6 +611,16 @@ patternSelect.addEventListener("change", () => {
 		showTempo()
 		renderStepGrid()
 	}
+})
+fewerSteps.addEventListener("click", () => {
+	steps.pop()
+	renderStepGrid()
+	markPatternEdited()
+})
+moreSteps.addEventListener("click", () => {
+	steps.push({ note: 0, octave: 0, gate: false, accent: false, slide: false })
+	renderStepGrid()
+	markPatternEdited()
 })
 patchSelect.addEventListener("change", () => {
 	const patch = ACID_PATCHES[Number(patchSelect.value)]

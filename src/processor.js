@@ -84,6 +84,12 @@ export default function registerTB303Processor(moduleId, definitions) {
 		return cents / 100
 	}
 
+	// The square's pulse width at a MIDI pitch, measured from the even harmonics of the 303s on
+	// Land of Confusion, Phuture Jacks and Your Only Friend: even near D2, wider below, narrower above.
+	const squareDuty = (note) => {
+		const above = note - 38
+		return Math.max(0.35, Math.min(0.68, 0.5 - above * (above > 0 ? 0.0035 : 0.006)))
+	}
 	// VCO reset flyback & Q8 square waveshaper RC constants
 	const sawSlewCoefficient = approach(1 / (2 * Math.PI * 60000))
 	const q8SlewCoefficient = approach(1 / (2 * Math.PI * 16000))
@@ -382,7 +388,7 @@ export default function registerTB303Processor(moduleId, definitions) {
 			// Q8 single-transistor saw-to-square waveshaper: sharp reset edge,
 			// curved tanh ramp crossing, pitch-dependent duty cycle, and C11/R45 droop.
 			const note = 69 + 12 * Math.log2(hz / 440)
-			const duty = 0.45 + 0.26 * Math.max(0, Math.min(1, (72 - note) / 48))
+			const duty = squareDuty(note)
 			const thresh = 2 * duty - 1
 			const rawQ8 = Math.tanh(16 * (thresh - rawSaw))
 			this.q8Slew += (rawQ8 - this.q8Slew) * q8SlewCoefficient

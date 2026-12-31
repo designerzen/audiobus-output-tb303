@@ -88,6 +88,30 @@ describe("TB-303 WAM authentic DSP", () => {
 		expect(stepPeaks[2]).toBeGreaterThanOrEqual(stepPeaks[1])
 	})
 
+	it("keeps the square hollow on low notes, with more even harmonics away from D2", () => {
+		const second = (note: number) => {
+			const proc = createProcessor({ waveform: 1, cutoff: 3200, resonance: 0, envMod: 0, decay: 2.5 })
+			proc._onMidi({ bytes: [0x90, note, 80] })
+			const audio = renderSamples(proc, SAMPLE_RATE / 2)
+			const hz = 440 * 2 ** ((note - 69) / 12)
+			const level = (harmonic: number) => {
+				let re = 0
+				let im = 0
+				for (let i = SAMPLE_RATE / 4; i < audio.length; i++) {
+					const window = 1 - Math.cos((8 * Math.PI * i) / SAMPLE_RATE)
+					const angle = (2 * Math.PI * hz * harmonic * i) / SAMPLE_RATE
+					re += audio[i] * window * Math.cos(angle)
+					im += audio[i] * window * Math.sin(angle)
+				}
+				return 20 * Math.log10(Math.hypot(re, im))
+			}
+			return level(2) - (level(1) + level(3)) / 2
+		}
+		// The hardware on Land of Confusion has this harmonic 16 dB or more down around D2, and about 6 dB at D4.
+		expect(second(38)).toBeLessThan(-16)
+		expect(second(24)).toBeGreaterThan(-9)
+		expect(second(62)).toBeGreaterThan(-9)
+	})
 	it("matches Q8 square and sawtooth RMS balance and avoids DC offset", () => {
 		const sawProc = createProcessor({
 			waveform: 0,

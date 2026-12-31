@@ -163,6 +163,8 @@ export const SOUND_GROUPS: Record<string, AcidPatch[]> = {
 		sound("Classic saw", "saw", [480, 0.8, 0.62, 0.42, 0.85]),
 		sound("Hollow square", "square", [420, 0.76, 0.58, 0.5, 0.8]),
 		sound("Wet squelch", "saw", [360, 0.94, 0.72, 0.36, 0.9]),
+		// Knobs searched to match the harmonics of the 303 on Land of Confusion, step by step.
+		sound("Land of Confusion", "square", [1750, 0.24, 0.8, 0.18, 0.7], { accentDecay: 0.23 }),
 		sound("Rubber", "square", [330, 0.86, 0.5, 0.26, 0.85], { slideTime: 0.08 }),
 		sound("Slow wow", "saw", [300, 0.92, 0.45, 1.3, 1]),
 		sound("Plucked", "saw", [260, 0.7, 0.85, 0.2, 0.8]),

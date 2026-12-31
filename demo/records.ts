@@ -54,7 +54,7 @@ export const RECORD_GROUPS: Record<string, RecordedPattern[]> = {
 			artist: "Phuture",
 			year: 1987,
 			bpm: 119.7,
-			sound: "Open and bright",
+			sound: "Land of Confusion",
 			from: DUCKTRONIC,
 			bars: ["A1 = = C1 = = C2 = = A1 = = D1 = = ="]
 		}),
@@ -62,7 +62,7 @@ export const RECORD_GROUPS: Record<string, RecordedPattern[]> = {
 			artist: "Phuture",
 			year: 1987,
 			bpm: 117.4,
-			sound: "Classic saw",
+			sound: "Land of Confusion",
 			transpose: -3,
 			from: DUCKTRONIC,
 			bars: ["D#1 = - - D#1 D1 - D#1 = - F1 = = C1 = ="]
@@ -70,8 +70,8 @@ export const RECORD_GROUPS: Record<string, RecordedPattern[]> = {
 		record("Land of Confusion", {
 			artist: "Armando",
 			year: 1987,
-			bpm: 127.9,
-			sound: "Ripped square",
+			bpm: 126,
+			sound: "Land of Confusion",
 			transpose: 8,
 			from: DUCKTRONIC,
 			bars: ["C#2! D1~ A#3! F#1~ F#3 F#3 G1! F#3 F2 G1 F3~ D1!~ F3~ F#1 F#1~ F1!"]
@@ -106,7 +106,7 @@ export const RECORD_GROUPS: Record<string, RecordedPattern[]> = {
 			artist: "Fast Eddie",
 			year: 1988,
 			bpm: 124.3,
-			sound: "Whistler",
+			sound: "Land of Confusion",
 			from: JONDENT,
 			bars: ["D#2 = F#2! E2 = = G2! = = C3 = B2 D2 = D#2 ="]
 		}),
@@ -151,7 +151,7 @@ export const RECORD_GROUPS: Record<string, RecordedPattern[]> = {
 			artist: "Underground Resistance",
 			year: 1992,
 			bpm: 136.2,
-			sound: "Whistler",
+			sound: "Land of Confusion",
 			from: DUCKTRONIC,
 			bars: ["C#2 G1 G1 B1 C#2 C#2 G1 B1 G1 C#2 A#1 C4 C4 G1 B1 G1"]
 		}),

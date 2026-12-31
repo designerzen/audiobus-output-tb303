@@ -9,6 +9,7 @@ import {
 	type SoundValues,
 	type Step
 } from "../demo/patterns"
+import { RECORDS } from "../demo/records"
 import { playStep } from "../demo/sequencer"
 import { TB303_PARAMETERS, type TB303ParameterId } from "../src/parameters"
 import { createProcessor, renderEvents, rms, SAMPLE_RATE } from "./harness"
@@ -45,10 +46,25 @@ function measureAccent(values: SoundValues) {
 
 describe("patterns", () => {
 	// Only what the hardware can play: how many slides, ties or accents a line has is up to the line.
-	it.each(ACID_PATTERNS)("$name fits the hardware", ({ steps }) => {
-		expect(steps.length).toBeGreaterThanOrEqual(1)
-		expect(steps.length).toBeLessThanOrEqual(16)
-		expect(steps.some((step) => step.gate)).toBe(true)
+	it.each([...RECORDS, ...ACID_PATTERNS])("$name fits the hardware", ({ steps, bars = [steps] }) => {
+		for (const bar of bars) {
+			expect(bar.length).toBeGreaterThanOrEqual(1)
+			expect(bar.length).toBeLessThanOrEqual(16)
+			expect(bar.some((step) => step.gate)).toBe(true)
+		}
+	})
+	it("credits every line from a record and gives it a sound that exists", () => {
+		for (const { credit, sound } of RECORDS) {
+			expect(credit).toMatch(/^.+, \d{4}$/)
+			expect(ACID_PATCHES.map((patch) => patch.name)).toContain(sound)
+		}
+	})
+	it("carries an accent and a slide through a held note", () => {
+		const steps = parseSteps("C3!~ = = A2")
+		expect(steps.map((step) => step.accent)).toEqual([true, false, false, false])
+		expect(steps.map((step) => step.slide)).toEqual([true, true, true, false])
+		expect(parseSteps("C3 = A2").map((step) => step.slide)).toEqual([true, false, false])
+		expect(() => parseSteps("- =")).toThrow()
 	})
 	it("reads short patterns, ties, rests and the top C, and rejects what the hardware lacks", () => {
 		const steps = parseSteps("A1~ A1 - C4! B3")
@@ -74,14 +90,21 @@ describe("patterns", () => {
 		}
 	})
 	it("gives every pattern and sound its own name", () => {
-		for (const items of [ACID_PATTERNS, ACID_PATCHES]) {
+		for (const items of [[...RECORDS, ...ACID_PATTERNS], ACID_PATCHES]) {
 			expect(new Set(items.map((item) => item.name)).size).toBe(items.length)
 		}
 	})
 })
 
 describe("slides through the sequencer", () => {
-	it.each(ACID_PATTERNS)("$name glides on slid steps and only on those", ({ steps }) => {
+	const lines = [...RECORDS, ...ACID_PATTERNS].map(({ name, steps: first, bars = [first], transpose }) => ({
+		name,
+		transpose,
+		// Each different bar once, end to end, so slides from bar to bar are covered.
+		steps: [...new Set(bars)].flat()
+	}))
+	// The longest line renders 96 steps of audio, which needs more than the default five seconds.
+	it.each(lines)("$name glides on slid steps and only on those", ({ steps, transpose }) => {
 		const proc = createProcessor()
 		let held: number | null = null
 		// Start on the last step, so its slide into the first is covered too.
@@ -91,7 +114,7 @@ describe("slides through the sequencer", () => {
 			const previous = (index + length - 1) % length
 			const from = proc.pitch
 			const volumeBefore = proc.volumeEnvelope
-			const result = playStep(steps[index], 0, STEP, held)
+			const result = playStep(steps[index], 0, STEP, held, transpose)
 			held = result.held
 			const early = result.messages.filter(({ time }) => time < 0.01)
 			const late = result.messages.filter(({ time }) => time >= 0.01)
@@ -114,7 +137,7 @@ describe("slides through the sequencer", () => {
 				expect(proc.gate).toBe(steps[index].slide)
 			}
 		}
-	})
+	}, 30_000)
 })
 
 describe("ties through the sequencer", () => {

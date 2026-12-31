@@ -308,6 +308,14 @@ h2 {
 	color: var(--ink-dim);
 }
 
+.pattern-info {
+	margin-block-end: 12px;
+}
+
+.pattern-info a {
+	color: inherit;
+}
+
 /* Pattern: rows are named once, at the start of each line of steps. */
 .step-grid {
 	--gap: 6px;
@@ -496,7 +504,7 @@ kbd {
 
 /* These describe a computer keyboard. */
 @media (hover: none) {
-	.tip,
+	.tip:not(.pattern-info),
 	footer {
 		display: none;
 	}

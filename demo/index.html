@@ -64,7 +64,7 @@
 					</div>
 					<label class="field push">
 						<span>Tempo</span>
-						<input id="bpm" type="range" min="80" max="170" />
+						<input id="bpm" type="range" min="80" max="170" step="0.1" />
 						<output id="bpm-out" for="bpm"></output>
 					</label>
 					<label class="field">
@@ -73,6 +73,13 @@
 						<output id="swing-out" for="swing">0%</output>
 					</label>
 				</div>
+				<p id="pattern-info" class="tip pattern-info">
+					<span id="pattern-record" hidden>
+						<span id="pattern-credit"></span>, transcribed by <a id="pattern-source"></a>.
+						<span id="pattern-bar"></span>
+					</span>
+					<span id="pattern-transpose"></span>
+				</p>
 				<div id="step-grid" class="step-grid"></div>
 			</section>
 

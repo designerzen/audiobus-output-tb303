@@ -15,6 +15,14 @@ export interface AcidPattern {
 	bpm: number
 	/** One to sixteen steps, as on the hardware. */
 	steps: Step[]
+	/** The bars of a longer line, in playing order. The first is the same as `steps`. */
+	bars?: Step[][]
+	/** Semitones added on playback, like the hardware's transpose. */
+	transpose?: number
+	/** The sound to select with it, by name. */
+	sound?: string
+	/** Artist and year, for a line from a record. */
+	credit?: string
 }
 export type SoundValues = Partial<Record<TB303ParameterId, number>>
 export interface AcidPatch {
@@ -24,29 +32,46 @@ export interface AcidPatch {
 
 export const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const
 
-/** Reads up to sixteen steps such as "C2! C3~ - G1!~": a note, then ! for accent and ~ for slide. */
+/**
+ * Reads up to sixteen steps such as "C2! C3~ = - G1!~": a note, then ! for accent and ~ for slide.
+ * - is a rest and = holds the note before it, which then slides at the end of the hold.
+ */
 export function parseSteps(text: string): Step[] {
 	const tokens = text.trim().split(/\s+/)
 	if (tokens.length > 16) {
 		throw new Error(`${tokens.length} steps is more than the hardware's sixteen`)
 	}
-	return tokens.map((token) => {
-		if (token === "-") {
-			return { note: 0, octave: 0, gate: false, accent: false, slide: false }
+	const steps: Step[] = []
+	for (const token of tokens) {
+		if (token === "=") {
+			const last = steps.at(-1)
+			if (!last?.gate) {
+				throw new Error("There is no note to hold")
+			}
+			steps.push({ ...last, accent: false })
+			last.slide = true
+			continue
 		}
-		const [, name, octave, flags] = /^([A-G]#?)([1-3]|(?<=^C)4)([!~]*)$/.exec(token) ?? []
-		const note = NOTE_NAMES.indexOf(name as (typeof NOTE_NAMES)[number])
-		if (note < 0) {
-			throw new Error(`Unknown step "${token}"`)
-		}
-		return {
-			note,
-			octave: (Number(octave) - 2) as Step["octave"],
-			gate: true,
-			accent: flags.includes("!"),
-			slide: flags.includes("~")
-		}
-	})
+		steps.push(parseStep(token))
+	}
+	return steps
+}
+function parseStep(token: string): Step {
+	if (token === "-") {
+		return { note: 0, octave: 0, gate: false, accent: false, slide: false }
+	}
+	const [, name, octave, flags] = /^([A-G]#?)([1-3]|(?<=^C)4)([!~]*)$/.exec(token) ?? []
+	const note = NOTE_NAMES.indexOf(name as (typeof NOTE_NAMES)[number])
+	if (note < 0) {
+		throw new Error(`Unknown step "${token}"`)
+	}
+	return {
+		note,
+		octave: (Number(octave) - 2) as Step["octave"],
+		gate: true,
+		accent: flags.includes("!"),
+		slide: flags.includes("~")
+	}
 }
 const pattern = (name: string, bpm: number, steps: string): AcidPattern => ({
 	name,

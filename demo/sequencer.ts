@@ -13,13 +13,15 @@ export interface TimedMidi {
 
 /**
  * The MIDI for one step. A slid step keeps its note held into the next, so the synth glides there
- * without starting its envelopes again. Returns the note still held, to pass to the next step.
+ * without starting its envelopes again; on the same pitch it just goes on. Returns the note still
+ * held, to pass to the next step.
  */
 export function playStep(
 	step: Step,
 	time: number,
 	duration: number,
-	held: number | null
+	held: number | null,
+	transpose = 0
 ): { messages: TimedMidi[]; held: number | null } {
 	if (!step.gate) {
 		return {
@@ -27,8 +29,12 @@ export function playStep(
 			held: null
 		}
 	}
-	const midi = BASE_MIDI_C2 + step.note + step.octave * 12
-	const messages: TimedMidi[] = [{ time, bytes: [0x90, midi, step.accent ? 120 : 80] }]
+	const midi = BASE_MIDI_C2 + step.note + step.octave * 12 + transpose
+	const messages: TimedMidi[] = []
+	// A held note keeps the accent it started with.
+	if (held !== midi || step.accent) {
+		messages.push({ time, bytes: [0x90, midi, step.accent ? 120 : 80] })
+	}
 	if (held !== null && held !== midi) {
 		messages.push({ time: time + TIE_OVERLAP, bytes: [0x80, held, 0] })
 	}

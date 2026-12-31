@@ -14,10 +14,14 @@ import {
 	randomAcidSteps,
 	randomSound,
 	SOUND_GROUPS,
+	type AcidPattern,
 	type SoundValues,
 	type Step
 } from "./patterns"
+import { RECORDS, TRANSCRIPTION } from "./records"
 import { playStep } from "./sequencer"
+
+const PATTERNS = [...RECORDS, ...ACID_PATTERNS]
 
 let context: AudioContext | null = null
 let plugin: any = null
@@ -26,7 +30,7 @@ let analyser: AnalyserNode | null = null
 let bootPromise: Promise<void> | null = null
 
 let playing = false
-let bpm = ACID_PATTERNS[0].bpm
+let bpm = PATTERNS[0].bpm
 let swing = 0
 let currentStep = 0
 /** Steps since play began, so swing stays on the beat through patterns of odd length. */
@@ -39,9 +43,13 @@ let baseOctave = 2
 let shiftHeld = false
 let accentOn = false
 
-const DEFAULT_SOUND = ACID_PATCHES.findIndex((patch) => patch.name === "Higher State")
-let currentSound: SoundValues = ACID_PATCHES[DEFAULT_SOUND].values
-let steps: Step[] = ACID_PATTERNS[0].steps.map((step) => ({ ...step }))
+let currentSound: SoundValues = {}
+/** The bars in playing order. A bar that comes round again is the same array, so it stays one bar to edit. */
+let bars: Step[][] = []
+let currentBar = 0
+let transpose = 0
+/** The bar in the grid. While playing, the scheduler works slightly ahead of it. */
+let steps: Step[] = []
 
 const playLabel = document.getElementById("play-label") as HTMLElement
 const playBtn = document.getElementById("play-btn") as HTMLButtonElement
@@ -57,6 +65,11 @@ const synthMount = document.getElementById("synth-mount") as HTMLElement
 const fewerSteps = document.getElementById("fewer-steps") as HTMLButtonElement
 const moreSteps = document.getElementById("more-steps") as HTMLButtonElement
 const lengthOut = document.getElementById("length-out") as HTMLOutputElement
+const patternRecord = document.getElementById("pattern-record") as HTMLElement
+const patternCredit = document.getElementById("pattern-credit") as HTMLElement
+const patternSource = document.getElementById("pattern-source") as HTMLAnchorElement
+const patternBar = document.getElementById("pattern-bar") as HTMLElement
+const patternTranspose = document.getElementById("pattern-transpose") as HTMLElement
 const stepGrid = document.getElementById("step-grid") as HTMLElement
 const scopeCanvas = document.getElementById("scope-canvas") as HTMLCanvasElement
 const scopeButtons = document.querySelectorAll<HTMLButtonElement>("[data-scope]")
@@ -144,12 +157,13 @@ function stepDurationSeconds(): number {
 	return playedSteps % 2 === 0 ? sixteenth * (1 + swingRatio) : sixteenth * (1 - swingRatio)
 }
 
-function scheduleStep(stepIndex: number, when: number): void {
+function scheduleStep(bar: Step[], barIndex: number, stepIndex: number, when: number): void {
 	const { messages, held } = playStep(
-		steps[stepIndex],
+		bar[stepIndex],
 		when,
 		stepDurationSeconds(),
-		heldSeqNote
+		heldSeqNote,
+		transpose
 	)
 	heldSeqNote = held
 	for (const { bytes, time } of messages) {
@@ -157,7 +171,13 @@ function scheduleStep(stepIndex: number, when: number): void {
 	}
 	const delayMs = Math.max(0, (when - (context?.currentTime ?? when)) * 1000)
 	window.setTimeout(() => {
-		if (playing) {
+		// The pattern may have been changed or edited since this step was queued.
+		if (playing && bars[barIndex] === bar) {
+			if (steps !== bar) {
+				steps = bar
+				renderStepGrid()
+			}
+			showBar(barIndex)
 			highlightStep(stepIndex)
 		}
 	}, delayMs)
@@ -168,9 +188,11 @@ function schedulerTick(): void {
 		return
 	}
 	while (nextStepTime < context.currentTime + 0.1) {
-		// The pattern may have been shortened since the last step.
-		currentStep %= steps.length
-		scheduleStep(currentStep, nextStepTime)
+		if (currentStep >= bars[currentBar].length) {
+			currentStep = 0
+			currentBar = (currentBar + 1) % bars.length
+		}
+		scheduleStep(bars[currentBar], currentBar, currentStep, nextStepTime)
 		nextStepTime += stepDurationSeconds()
 		currentStep++
 		playedSteps++
@@ -195,6 +217,7 @@ async function togglePlay(): Promise<void> {
 	} else {
 		playing = true
 		currentStep = 0
+		currentBar = 0
 		playedSteps = 0
 		nextStepTime = context!.currentTime + 0.03
 		schedulerTick()
@@ -573,21 +596,57 @@ function fillSelect(select: HTMLSelectElement, groups: Record<string, { name: st
 		select.append(group)
 	}
 }
-fillSelect(patternSelect, PATTERN_GROUPS)
+fillSelect(patternSelect, { "From the records": RECORDS, ...PATTERN_GROUPS })
 fillSelect(patchSelect, SOUND_GROUPS)
 const randomSoundOption = new Option("Random sound", "random")
 randomSoundOption.hidden = true
 patchSelect.append(randomSoundOption)
-patchSelect.value = String(DEFAULT_SOUND)
 const editedOption = document.createElement("option")
 editedOption.value = "edited"
 editedOption.textContent = "Your pattern"
 editedOption.hidden = true
 patternSelect.append(editedOption)
 
+/** An edit keeps the bar on show and loops it. */
 function markPatternEdited(): void {
 	editedOption.hidden = false
 	patternSelect.value = "edited"
+	bars = [steps]
+	currentBar = 0
+	patternRecord.hidden = true
+	showTranspose()
+}
+function showBar(index: number): void {
+	patternBar.textContent = bars.length > 1 ? `Bar ${index + 1} of ${bars.length}.` : ""
+}
+function showTranspose(): void {
+	patternTranspose.textContent = transpose
+		? `Plays ${transpose} semitones above the notes shown.`
+		: ""
+}
+function selectPattern(pat: AcidPattern): void {
+	const copies = new Map<Step[], Step[]>()
+	bars = (pat.bars ?? [pat.steps]).map((bar) => {
+		const copy = copies.get(bar) ?? bar.map((step) => ({ ...step }))
+		copies.set(bar, copy)
+		return copy
+	})
+	steps = bars[0]
+	currentBar = 0
+	currentStep = 0
+	transpose = pat.transpose ?? 0
+	bpm = pat.bpm
+	const sound = ACID_PATCHES.findIndex((patch) => patch.name === pat.sound)
+	if (sound >= 0) {
+		patchSelect.value = String(sound)
+		applySound(ACID_PATCHES[sound].values)
+	}
+	patternRecord.hidden = !pat.credit
+	patternCredit.textContent = pat.credit ?? ""
+	showTranspose()
+	showBar(0)
+	showTempo()
+	renderStepGrid()
 }
 function showTempo(): void {
 	bpmInput.value = String(bpm)
@@ -604,12 +663,9 @@ swingInput.addEventListener("input", () => {
 	swingOut.textContent = `${swing}%`
 })
 patternSelect.addEventListener("change", () => {
-	const pat = ACID_PATTERNS[Number(patternSelect.value)]
+	const pat = PATTERNS[Number(patternSelect.value)]
 	if (pat) {
-		steps = pat.steps.map((step) => ({ ...step }))
-		bpm = pat.bpm
-		showTempo()
-		renderStepGrid()
+		selectPattern(pat)
 	}
 })
 fewerSteps.addEventListener("click", () => {
@@ -635,6 +691,7 @@ randomSoundBtn.addEventListener("click", () => {
 })
 randomBtn.addEventListener("click", () => {
 	steps = randomAcidSteps()
+	transpose = 0
 	renderStepGrid()
 	markPatternEdited()
 })
@@ -661,7 +718,8 @@ octUpBtn.addEventListener("click", () => {
 	octLabel.textContent = `Octave ${baseOctave}`
 })
 
-showTempo()
-renderStepGrid()
+patternSource.textContent = TRANSCRIPTION.by
+patternSource.href = TRANSCRIPTION.url
+selectPattern(PATTERNS[0])
 buildKeyboard()
 loadSynth().catch(() => {})

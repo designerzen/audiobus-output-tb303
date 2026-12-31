@@ -1,4 +1,4 @@
-import { parseSteps, type AcidPattern } from "./patterns"
+import { parseSteps, type AcidPattern, type CutoffSweep } from "./patterns"
 
 /** The notes, octaves, accents, slides, holds, tempos and transpositions here are copied from this video. */
 export const TRANSCRIPTION = {
@@ -14,15 +14,16 @@ interface Line {
 	sound: string
 	/** Semitones, as set by the hardware's transpose. */
 	transpose?: number
+	cutoffSweep?: CutoffSweep
 	bars: string[]
 	/** The bars to play, counted from 1, where that is not simply each once. */
 	order?: number[]
 }
 
-function record(name: string, { artist, year, bpm, sound, transpose = 0, bars, order }: Line): AcidPattern {
+function record(name: string, { artist, year, bars, order, transpose = 0, ...line }: Line): AcidPattern {
 	const parsed = bars.map(parseSteps)
 	const played = order?.map((bar) => parsed[bar - 1]) ?? parsed
-	return { name, bpm, steps: played[0], bars: played, sound, transpose, credit: `${artist}, ${year}` }
+	return { ...line, name, steps: played[0], bars: played, transpose, credit: `${artist}, ${year}` }
 }
 
 const ACCEDE = { artist: "Carbon Based Lifeforms", year: 2017, bpm: 85, sound: "Classic saw" }
@@ -35,6 +36,8 @@ export const RECORDS: AcidPattern[] = [
 		year: 1995,
 		bpm: 134,
 		sound: "Higher State",
+		// On the record the filter's peak travels between about 600 Hz and 4 kHz, straight through the notes.
+		cutoffSweep: { low: 740, high: 3000, steps: 6 },
 		bars: [
 			"G#1~ C2 - G#1 = G#1 G#1~ C2 G#1~ C2 - - - - - -",
 			"G#1~ C2 - G#1 G#1~ C2 G#1~ C2 G#1~ C2 - - G#1~ C2 G#1~ C2",

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest"
-import { ACID_PATCHES } from "../demo/patterns"
 import { createProcessor, peak, renderSamples, rms, SAMPLE_RATE } from "./harness"
 
 describe("TB-303 WAM authentic DSP", () => {
@@ -310,7 +309,21 @@ describe("TB-303 WAM authentic DSP", () => {
 })
 
 describe("HarmonEasy glide and accent articulation", () => {
-	const patch = ACID_PATCHES.find(({ name }) => name === "Higher State")!.values
+	const patch = {
+		waveform: 1,
+		cutoff: 540,
+		resonance: 0.95,
+		envMod: 0.75,
+		decay: 0.72,
+		accent: 0.95,
+		slideMode: 1,
+		slideTime: 0.085,
+		overdrive: 0.1,
+		distMode: 3,
+		threshold: 0.42,
+		shape: 0.6,
+		tone: 0.74
+	}
 	const hz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12)
 
 	it("ramps evenly in Hz, including when reversing a slide halfway through", () => {

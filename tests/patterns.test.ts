@@ -10,7 +10,7 @@ import {
 	type Step
 } from "../demo/patterns"
 import { RECORDS } from "../demo/records"
-import { playStep } from "../demo/sequencer"
+import { playStep, sweptCutoff } from "../demo/sequencer"
 import { TB303_PARAMETERS, type TB303ParameterId } from "../src/parameters"
 import { createProcessor, renderEvents, rms, SAMPLE_RATE } from "./harness"
 
@@ -138,6 +138,22 @@ describe("slides through the sequencer", () => {
 			}
 		}
 	}, 30_000)
+})
+
+describe("cutoff sweep", () => {
+	it("stays inside its range and inside the knob's, and reaches near both ends", () => {
+		const sweeps = RECORDS.flatMap(({ cutoffSweep }) => cutoffSweep ?? [])
+		expect(sweeps.length).toBeGreaterThan(0)
+		for (const sweep of sweeps) {
+			const { minValue, maxValue } = TB303_PARAMETERS.cutoff
+			expect(sweep.low).toBeGreaterThanOrEqual(minValue)
+			expect(sweep.high).toBeLessThanOrEqual(maxValue)
+			const values = Array.from({ length: 1000 }, (_, i) => sweptCutoff(sweep, i / 10))
+			expect(Math.min(...values)).toBeCloseTo(sweep.low)
+			expect(Math.max(...values)).toBeLessThanOrEqual(sweep.high)
+			expect(Math.max(...values)).toBeGreaterThan(sweep.high * 0.9)
+		}
+	})
 })
 
 describe("sounds for lines from records", () => {

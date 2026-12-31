@@ -15,11 +15,12 @@ import {
 	randomSound,
 	SOUND_GROUPS,
 	type AcidPattern,
+	type CutoffSweep,
 	type SoundValues,
 	type Step
 } from "./patterns"
 import { RECORDS, TRANSCRIPTION } from "./records"
-import { playStep } from "./sequencer"
+import { playStep, sweptCutoff } from "./sequencer"
 
 const PATTERNS = [...RECORDS, ...ACID_PATTERNS]
 
@@ -48,6 +49,9 @@ let currentSound: SoundValues = {}
 let bars: Step[][] = []
 let currentBar = 0
 let transpose = 0
+let cutoffSweep: CutoffSweep | null = null
+/** Off while the player has the knob. */
+let sweeping = false
 /** The bar in the grid. While playing, the scheduler works slightly ahead of it. */
 let steps: Step[] = []
 
@@ -69,6 +73,7 @@ const patternRecord = document.getElementById("pattern-record") as HTMLElement
 const patternCredit = document.getElementById("pattern-credit") as HTMLElement
 const patternSource = document.getElementById("pattern-source") as HTMLAnchorElement
 const patternBar = document.getElementById("pattern-bar") as HTMLElement
+const sweepBtn = document.getElementById("sweep-btn") as HTMLButtonElement
 const patternTranspose = document.getElementById("pattern-transpose") as HTMLElement
 const stepGrid = document.getElementById("step-grid") as HTMLElement
 const scopeCanvas = document.getElementById("scope-canvas") as HTMLCanvasElement
@@ -137,17 +142,67 @@ function applySound(values: SoundValues): void {
 			continue
 		}
 		const value = values[id] ?? TB303_PARAMETERS[id].defaultValue
-		audioNode.scheduleEvents({
-			type: WAM_AUTOMATION_EVENT,
-			time: now,
-			data: { id, value, normalized: false }
-		})
-		audioNode.dispatchEvent(
-			new CustomEvent(WAM_AUTOMATION_EVENT, {
-				detail: { data: { id, value, normalized: false } }
-			})
-		)
+		scheduleParameter(id, value, now)
+		showParameter(id, value)
 	}
+}
+
+function scheduleParameter(id: TB303ParameterId, value: number, time: number): void {
+	audioNode?.scheduleEvents({
+		type: WAM_AUTOMATION_EVENT,
+		time,
+		data: { id, value, normalized: false }
+	})
+}
+
+/** Turns the panel's knob without sending the value to the synth again. */
+function showParameter(id: TB303ParameterId, value: number): void {
+	audioNode?.dispatchEvent(
+		new CustomEvent(WAM_AUTOMATION_EVENT, {
+			detail: { data: { id, value, normalized: false } }
+		})
+	)
+}
+
+/** Often enough that the filter glides instead of stepping. */
+const SWEEP_POINTS = 16
+const SWEEP_REDRAW = 4
+
+function sweepCutoff(when: number, duration: number): void {
+	if (!cutoffSweep || !sweeping || !context) {
+		return
+	}
+	for (let point = 0; point < SWEEP_POINTS; point++) {
+		const fraction = point / SWEEP_POINTS
+		const time = when + fraction * duration
+		const value = sweptCutoff(cutoffSweep, playedSteps + fraction)
+		scheduleParameter("cutoff", value, time)
+		if (point % SWEEP_REDRAW === 0) {
+			window.setTimeout(
+				() => {
+					if (playing && sweeping) {
+						showParameter("cutoff", value)
+					}
+				},
+				Math.max(0, (time - context.currentTime) * 1000)
+			)
+		}
+	}
+}
+
+function setSweeping(on: boolean): void {
+	sweeping = on
+	sweepBtn.setAttribute("aria-pressed", String(on))
+}
+
+/** Puts the knob back where the sound has it, after the turns already queued. */
+function endSweep(): void {
+	if (sweeping) {
+		const cutoff = currentSound.cutoff ?? TB303_PARAMETERS.cutoff.defaultValue
+		scheduleParameter("cutoff", cutoff, Math.max(nextStepTime, context?.currentTime ?? 0))
+		showParameter("cutoff", cutoff)
+	}
+	setSweeping(false)
 }
 
 // ── Lookahead Sequencer ──────────────────────────────────────────────────────
@@ -192,6 +247,7 @@ function schedulerTick(): void {
 			currentStep = 0
 			currentBar = (currentBar + 1) % bars.length
 		}
+		sweepCutoff(nextStepTime, stepDurationSeconds())
 		scheduleStep(bars[currentBar], currentBar, currentStep, nextStepTime)
 		nextStepTime += stepDurationSeconds()
 		currentStep++
@@ -635,12 +691,16 @@ function selectPattern(pat: AcidPattern): void {
 	currentBar = 0
 	currentStep = 0
 	transpose = pat.transpose ?? 0
+	endSweep()
+	cutoffSweep = pat.cutoffSweep ?? null
+	sweepBtn.hidden = !cutoffSweep
 	bpm = pat.bpm
 	const sound = ACID_PATCHES.findIndex((patch) => patch.name === pat.sound)
 	if (sound >= 0) {
 		patchSelect.value = String(sound)
 		applySound(ACID_PATCHES[sound].values)
 	}
+	setSweeping(!!cutoffSweep)
 	patternRecord.hidden = !pat.credit
 	patternCredit.textContent = pat.credit ?? ""
 	showTranspose()
@@ -692,6 +752,9 @@ randomSoundBtn.addEventListener("click", () => {
 randomBtn.addEventListener("click", () => {
 	steps = randomAcidSteps()
 	transpose = 0
+	endSweep()
+	cutoffSweep = null
+	sweepBtn.hidden = true
 	renderStepGrid()
 	markPatternEdited()
 })
@@ -703,6 +766,28 @@ scopeButtons.forEach((button) =>
 		)
 	})
 )
+sweepBtn.addEventListener("click", () => {
+	if (sweeping) {
+		endSweep()
+	} else {
+		setSweeping(true)
+	}
+})
+// Taking hold of the cutoff stops it moving by itself.
+for (const type of ["pointerdown", "wheel", "keydown"]) {
+	synthMount.addEventListener(
+		type,
+		(event) => {
+			const onCutoff = event
+				.composedPath()
+				.some((target) => target instanceof Element && target.getAttribute("label") === "Cutoff")
+			if (onCutoff) {
+				setSweeping(false)
+			}
+		},
+		{ capture: true, passive: true }
+	)
+}
 kbdAccent.addEventListener("click", () => {
 	accentOn = !accentOn
 	kbdAccent.setAttribute("aria-pressed", String(accentOn))

@@ -1,10 +1,17 @@
-import type { Step } from "./patterns"
+import type { CutoffSweep, Step } from "./patterns"
 
 const BASE_MIDI_C2 = 36
 /** The hardware drops its gate halfway through the fourth of a step's six clock pulses. */
 const GATE_LENGTH = 3.5 / 6
 /** Long enough for the synth to see both notes held, which is what makes it slide. */
 const TIE_OVERLAP = 0.002
+
+/** Where the cutoff knob is, `position` steps after play began. The top of the turn drifts, as a hand's does. */
+export function sweptCutoff({ low, high, steps }: CutoffSweep, position: number): number {
+	const turn = 0.5 - 0.5 * Math.cos((2 * Math.PI * position) / steps)
+	const reach = 0.85 + 0.15 * Math.sin((2 * Math.PI * position) / (steps * 4.3))
+	return low * (high / low) ** (turn * reach)
+}
 
 export interface TimedMidi {
 	time: number

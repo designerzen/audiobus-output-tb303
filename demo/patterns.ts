@@ -10,6 +10,13 @@ export interface Step {
 	/** Glides from this step into the next, as the hardware's slide flag does. On the same pitch it ties. */
 	slide: boolean
 }
+export interface CutoffSweep {
+	/** The knob's range, in Hz. */
+	low: number
+	high: number
+	/** Steps from one low point to the next. */
+	steps: number
+}
 export interface AcidPattern {
 	name: string
 	bpm: number
@@ -21,6 +28,8 @@ export interface AcidPattern {
 	transpose?: number
 	/** The sound to select with it, by name. */
 	sound?: string
+	/** Turns the cutoff up and down while the pattern plays, as a hand on the knob would. */
+	cutoffSweep?: CutoffSweep
 	/** Artist and year, for a line from a record. */
 	credit?: string
 }
@@ -161,11 +170,11 @@ export const SOUND_GROUPS: Record<string, AcidPatch[]> = {
 		sound("Closed and moody", "square", [220, 0.82, 0.38, 0.6, 0.95])
 	],
 	Driven: [
-		sound("Higher State", "square", [540, 0.95, 0.75, 0.72, 0.95], {
-			slideMode: 1,
-			slideTime: 0.085,
-			overdrive: 0.1,
-			...drive("console", 0.42, 0.6, 0.74)
+		// Searched to match the resonant peak in the record's breakdown, with the cutoff on the move.
+		sound("Higher State", "square", [1500, 0.8, 0.12, 0.55, 0.95], {
+			...EXTENDED,
+			overdrive: 0.3,
+			...drive("hard", 0.9, 0.92, 0.3)
 		}),
 		sound("Warm drive", "saw", [420, 0.82, 0.62, 0.4, 0.9], drive("soft", 0.32, 0.5, 0.6)),
 		// Knobs searched to match the levels and harmonics of the 303 in the Emotinium recording.

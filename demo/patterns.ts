@@ -168,6 +168,12 @@ export const SOUND_GROUPS: Record<string, AcidPatch[]> = {
 			...drive("console", 0.42, 0.6, 0.74)
 		}),
 		sound("Warm drive", "saw", [420, 0.82, 0.62, 0.4, 0.9], drive("soft", 0.32, 0.5, 0.6)),
+		// Knobs searched to match the levels and harmonics of the 303 in the Emotinium recording.
+		sound("Singing slides", "saw", [460, 0.5, 0.13, 2.2, 0.82], {
+			accentDecay: 0.24,
+			overdrive: 0.2,
+			...drive("soft", 0.18, 0.5, 0.66)
+		}),
 		sound("Fuzz", "saw", [520, 0.88, 0.65, 0.36, 0.95], drive("hard", 0.42, 0.65, 0.6)),
 		sound("Ripped square", "square", [380, 0.92, 0.7, 0.45, 0.95], drive("hard", 0.36, 0.4, 0.66)),
 		sound("Hot console", "saw", [640, 0.9, 0.66, 0.5, 0.95], drive("console", 0.36, 0.45, 0.7)),

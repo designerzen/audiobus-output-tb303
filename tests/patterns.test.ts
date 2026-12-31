@@ -140,6 +140,29 @@ describe("slides through the sequencer", () => {
 	}, 30_000)
 })
 
+describe("sounds for lines from records", () => {
+	it("keeps Emotinium's slid notes about as loud as its struck ones", () => {
+		const { bars, bpm, transpose, sound } = RECORDS.find(({ name }) => name === "Emotinium")!
+		const proc = createProcessor(ACID_PATCHES.find(({ name }) => name === sound)!.values)
+		const duration = 15 / bpm
+		const struck: number[] = []
+		const slid: number[] = []
+		let held: number | null = null
+		for (const step of bars!.flat()) {
+			const tied = held !== null
+			const result = playStep(step, 0, duration, held, transpose)
+			held = result.held
+			const audio = renderEvents(proc, duration, result.messages)
+			if (step.gate) {
+				;(tied ? slid : struck).push(rms(audio, 0, Math.round(audio.length / 2)))
+			}
+		}
+		const typical = struck.sort((a, b) => a - b)[struck.length >> 1]
+		// A filter that shuts before the slide arrives leaves it some 20 dB down, too quiet to hear it glide.
+		expect(20 * Math.log10(Math.min(...slid) / typical)).toBeGreaterThan(-8)
+	}, 30_000)
+})
+
 describe("ties through the sequencer", () => {
 	it("holds a tied note without starting it again, then lets it go", () => {
 		const proc = createProcessor()

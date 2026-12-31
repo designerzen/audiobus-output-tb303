@@ -53,6 +53,7 @@ export const RECORDS: AcidPattern[] = [
 	record("Acperience 1, line B", { ...ACPERIENCE, bars: ["G1 = G2!"] }),
 	record("Acperience 1, line C", {
 		...ACPERIENCE,
+		sound: "Hot console",
 		bars: ["G2~ G1~ G2~ G1~ G2~ G1~ G2~ G1 - G2 G3! G3 = G3! - G3!"]
 	}),
 	record("Confusion (Reconstruction Mix)", {
@@ -92,7 +93,7 @@ export const RECORDS: AcidPattern[] = [
 		artist: "Roy of the Ravers",
 		year: 2015,
 		bpm: 127.1,
-		sound: "Warm drive",
+		sound: "Singing slides",
 		transpose: 12,
 		bars: [
 			"- - F3 D#3 F3 D#3~ G#3~ F3 - F3 = D#3 F3 - F3~ F2~",

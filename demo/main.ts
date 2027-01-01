@@ -19,6 +19,7 @@ import {
 	type SoundValues,
 	type Step
 } from "./patterns"
+import { randomMelody } from "./melody"
 import { RECORD_GROUPS, RECORDS, type RecordedPattern } from "./records"
 import { playStep, sweptCutoff } from "./sequencer"
 
@@ -64,6 +65,7 @@ const swingOut = document.getElementById("swing-out") as HTMLOutputElement
 const patternSelect = document.getElementById("pattern-select") as HTMLSelectElement
 const patchSelect = document.getElementById("patch-select") as HTMLSelectElement
 const randomBtn = document.getElementById("random-btn") as HTMLButtonElement
+const melodyBtn = document.getElementById("melody-btn") as HTMLButtonElement
 const randomSoundBtn = document.getElementById("random-sound-btn") as HTMLButtonElement
 const synthMount = document.getElementById("synth-mount") as HTMLElement
 const fewerSteps = document.getElementById("fewer-steps") as HTMLButtonElement
@@ -680,9 +682,12 @@ patternSelect.append(editedOption)
 
 /** An edit keeps the bar on show and loops it. */
 function markPatternEdited(): void {
+	useOwnBars([steps])
+}
+function useOwnBars(own: Step[][]): void {
 	editedOption.hidden = false
 	patternSelect.value = "edited"
-	bars = [steps]
+	bars = own
 	currentBar = 0
 	showBar(0)
 	patternRecord.hidden = true
@@ -769,15 +774,17 @@ randomSoundBtn.addEventListener("click", () => {
 	randomSoundOption.hidden = false
 	patchSelect.value = "random"
 })
-randomBtn.addEventListener("click", () => {
-	steps = randomAcidSteps()
+function playNewLine(line: Step[][]): void {
+	steps = line[0]
 	transpose = 0
 	endSweep()
 	cutoffSweep = null
 	sweepBtn.hidden = true
 	renderStepGrid()
-	markPatternEdited()
-})
+	useOwnBars(line)
+}
+randomBtn.addEventListener("click", () => playNewLine([randomAcidSteps()]))
+melodyBtn.addEventListener("click", () => playNewLine(randomMelody()))
 scopeBtn.addEventListener("click", () => {
 	scopeSpectrum = !scopeSpectrum
 	scopeBtn.setAttribute("aria-pressed", String(scopeSpectrum))

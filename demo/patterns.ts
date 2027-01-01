@@ -221,14 +221,14 @@ export const SOUND_GROUPS: Record<string, AcidPatch[]> = {
 export const ACID_PATCHES: AcidPatch[] = Object.values(SOUND_GROUPS).flat()
 
 const between = (low: number, high: number) => low + Math.random() * (high - low)
-const pick = <T>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)]
-const shuffled = <T>(items: T[]): T[] =>
+export const pick = <T>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)]
+export const shuffled = <T>(items: T[]): T[] =>
 	items
 		.map((item) => ({ item, order: Math.random() }))
 		.sort((a, b) => a.order - b.order)
 		.map(({ item }) => item)
 
-const pitchOf = (step: Step) => step.octave * 12 + step.note
+export const pitchOf = (step: Step) => step.octave * 12 + step.note
 /** A slide is only heard when it runs into another note at a different pitch. */
 export function isAudibleSlide(steps: Step[], index: number): boolean {
 	const step = steps[index]

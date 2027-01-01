@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest"
+import { randomMelody } from "../demo/melody"
 import {
 	ACID_PATCHES,
 	ACID_PATTERNS,
 	isAudibleSlide,
 	parseSteps,
+	pitchOf,
 	randomAcidSteps,
 	randomSound,
 	type SoundValues,
@@ -89,6 +91,39 @@ describe("patterns", () => {
 			}
 		}
 	})
+	it("builds a random melody as a question and an answer in one minor key", () => {
+		const scales = [
+			[0, 2, 3, 5, 7, 8, 10],
+			[0, 2, 3, 5, 7, 9, 10],
+			[0, 1, 3, 5, 7, 8, 10]
+		]
+		const highest = (steps: Step[]) => Math.max(...steps.filter((step) => step.gate).map(pitchOf))
+		for (let i = 0; i < 500; i++) {
+			const bars = randomMelody()
+			expect(bars.map((bar) => bar.length)).toEqual([16, 16])
+			const [question, answer] = bars
+			// The answer comes home, so its last note is the root.
+			const root = answer.filter((step) => step.gate).at(-1)!.note
+			const degree = (step: Step) => (step.note - root + 12) % 12
+			const played = bars.flat().filter((step) => step.gate)
+			expect(scales.some((scale) => played.every((step) => scale.includes(degree(step))))).toBe(true)
+			for (const bar of bars) {
+				expect(countSlides(bar)).toBeGreaterThanOrEqual(2)
+				expect(countAccents(bar)).toBeGreaterThanOrEqual(2)
+				for (const beat of [0, 4, 8, 12]) {
+					expect(!bar[beat].gate || [0, 3, 7, 10].includes(degree(bar[beat]))).toBe(true)
+				}
+			}
+			expect(answer.slice(0, 7)).toEqual(question.slice(0, 7))
+			expect(answer).not.toEqual(question)
+			expect(new Set(question.slice(0, 8).filter((step) => step.gate).map(pitchOf)).size).toBeGreaterThanOrEqual(3)
+			expect(highest(question.slice(8))).toBeGreaterThan(highest(question.slice(0, 8)))
+			for (const step of played) {
+				expect(pitchOf(step)).toBeGreaterThanOrEqual(-12)
+				expect(pitchOf(step)).toBeLessThanOrEqual(24)
+			}
+		}
+	})
 	it("gives every pattern and sound its own name", () => {
 		for (const items of [[...RECORDS, ...ACID_PATTERNS], ACID_PATCHES]) {
 			expect(new Set(items.map((item) => item.name)).size).toBe(items.length)
@@ -97,7 +132,11 @@ describe("patterns", () => {
 })
 
 describe("slides through the sequencer", () => {
-	const lines = [...RECORDS, ...ACID_PATTERNS].map(({ name, steps: first, bars = [first], transpose }) => ({
+	const melodies = Array.from({ length: 8 }, (_, index) => {
+		const bars = randomMelody()
+		return { name: `Random melody ${index + 1}`, steps: bars[0], bars, transpose: 0 }
+	})
+	const lines = [...RECORDS, ...ACID_PATTERNS, ...melodies].map(({ name, steps: first, bars = [first], transpose }) => ({
 		name,
 		transpose,
 		// Each different bar once, end to end, so slides from bar to bar are covered.

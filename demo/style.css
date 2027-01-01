@@ -1,6 +1,7 @@
 /* One silver instrument on a plain dark bench: sound, panel, pattern, keyboard. */
 :root {
 	color-scheme: dark;
+	--control: 40px;
 	--bench: #1e2120;
 	--bench-ink: #eceeea;
 	--bench-dim: #a9b0ab;
@@ -26,15 +27,14 @@
 body {
 	margin: 0;
 	min-height: 100dvh;
-	padding: 20px 16px;
+	padding: 10px 16px;
 	background: var(--bench);
 	color: var(--bench-ink);
 	font: 0.875rem/1.4 var(--font);
 }
 
 .top-bar,
-.unit,
-footer {
+.unit {
 	max-width: 1160px;
 	margin-inline: auto;
 }
@@ -42,62 +42,50 @@ footer {
 .top-bar {
 	display: flex;
 	flex-wrap: wrap;
-	justify-content: space-between;
-	align-items: end;
-	gap: 12px 24px;
-	margin-block-end: 16px;
+	align-items: center;
+	gap: 8px 12px;
+	margin-block-end: 8px;
+	color: var(--bench-dim);
 }
 
 h1,
-h2,
 p {
 	margin: 0;
 }
 
 h1 {
-	font-size: 1.75rem;
+	margin-inline-end: auto;
+	color: var(--bench-ink);
+	font-size: 1.25rem;
 	line-height: 1.1;
 }
 
-.top-bar p,
-.top-actions,
-footer {
-	color: var(--bench-dim);
-}
-
-.top-actions {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px 16px;
-}
-
-.top-actions a {
+.top-bar a {
 	color: inherit;
 	text-underline-offset: 3px;
 }
 
-.top-actions a:hover {
+.top-bar a:hover {
 	color: var(--bench-ink);
 }
 
-.top-actions button {
+.top-bar button:not([aria-pressed="true"]) {
 	border-color: #59615c;
 	background: none;
 	color: var(--bench-ink);
 }
 
-.top-actions button:hover {
+.top-bar button:not([aria-pressed="true"]):hover {
 	background: #2f3432;
 }
 
 .unit {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: 12px;
-	padding: 14px;
+	gap: 8px;
+	padding: 10px;
 	border: 1px solid #8b928e;
-	border-block-end: 6px solid #6f7672;
+	border-block-end: 4px solid #6f7672;
 	border-radius: 10px;
 	background: var(--case);
 	color: var(--ink);
@@ -106,8 +94,8 @@ footer {
 
 button,
 select {
-	min-height: 40px;
-	padding: 0 14px;
+	min-height: var(--control);
+	padding: 0 12px;
 	border: 1px solid var(--line);
 	border-radius: 6px;
 	background: var(--well);
@@ -131,8 +119,7 @@ select {
 	outline-offset: 2px;
 }
 
-.top-bar :focus-visible,
-.screen :focus-visible {
+.top-bar :focus-visible {
 	outline-color: var(--glow);
 }
 
@@ -149,12 +136,8 @@ button[aria-pressed="true"] {
 	color: var(--ink-dim);
 }
 
-.field select {
-	color: var(--ink);
-}
-
 .field input {
-	width: 110px;
+	width: 90px;
 	accent-color: var(--red);
 }
 
@@ -174,7 +157,7 @@ button[aria-pressed="true"] {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 12px 20px;
+	gap: 8px;
 }
 
 .play {
@@ -182,12 +165,10 @@ button[aria-pressed="true"] {
 	align-items: center;
 	justify-content: center;
 	gap: 10px;
-	min-width: 116px;
-	min-height: 56px;
+	min-width: 96px;
 	border-color: #6e1708;
 	background: var(--red);
 	color: #fff;
-	font-size: 1rem;
 }
 
 .play:hover {
@@ -195,7 +176,7 @@ button[aria-pressed="true"] {
 }
 
 .play svg {
-	width: 16px;
+	width: 13px;
 	fill: currentColor;
 }
 
@@ -217,10 +198,13 @@ button[aria-pressed="true"] {
 	display: flex;
 	flex: 1 1 320px;
 	min-width: 0;
-	height: 64px;
+	height: var(--control);
+	padding: 0;
 	overflow: hidden;
-	border: 1px solid var(--line);
-	border-radius: 6px;
+}
+
+.screen:is(button, :hover, [aria-pressed="true"]) {
+	border-color: var(--line);
 	background: var(--screen);
 }
 
@@ -232,38 +216,14 @@ button[aria-pressed="true"] {
 	height: 100%;
 }
 
-.screen-modes {
-	display: grid;
-	border-inline-start: 1px solid #5b2a1e;
-}
-
-.screen-modes button {
-	min-height: 0;
-	padding: 0 12px;
-	border: 0;
-	border-radius: 0;
-	background: none;
-	color: #d79a88;
-	font-size: 0.75rem;
-}
-
-.screen-modes button:hover {
-	color: #fff;
-}
-
-.screen-modes button[aria-pressed="true"] {
-	background: #5b2115;
-	color: #fff;
-}
-
-.screen-modes :focus-visible {
-	outline-offset: -3px;
-}
-
 /* The panel sits in this page's case, so it drops its own. */
 .synth-mount {
 	display: grid;
-	min-height: 385px;
+}
+
+/* Keeps the page still while the panel loads. */
+.synth-mount:has(> p) {
+	min-height: 238px;
 }
 
 .synth-mount > div::part(panel) {
@@ -280,7 +240,7 @@ button[aria-pressed="true"] {
 }
 
 .block {
-	padding: 12px 14px 14px;
+	padding: 8px 12px;
 	border: 1px solid var(--line);
 	border-radius: 6px;
 	background: #ffffff2e;
@@ -290,30 +250,22 @@ button[aria-pressed="true"] {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px 16px;
-	margin-block-end: 12px;
+	gap: 8px;
+	margin-block-end: 8px;
 }
 
 .push {
 	margin-inline-start: auto;
 }
 
-h2 {
-	font-size: 0.75rem;
-	letter-spacing: 0.12em;
-	text-transform: uppercase;
-}
-
-.tip {
-	color: var(--ink-dim);
-}
-
 .pattern-info {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px 12px;
-	margin-block-end: 12px;
+	gap: 0 16px;
+	min-height: 1.4em;
+	margin-block-start: 6px;
+	color: var(--ink-dim);
+	font-size: 0.75rem;
 }
 
 .pattern-info span:empty {
@@ -329,24 +281,20 @@ h2 {
 	--gap: 6px;
 	display: grid;
 	grid-template-columns: 3.6rem repeat(16, minmax(0, 1fr));
-	gap: 14px var(--gap);
+	gap: 10px var(--gap);
 }
 
 .step,
 .step-labels {
 	display: grid;
-	grid-template-rows: 32px 104px 18px 30px 30px;
-	gap: 6px;
+	grid-template-rows: 28px 72px 22px 22px;
+	gap: 4px;
 }
 
 .step-labels {
 	align-items: center;
 	color: var(--ink-dim);
 	font-size: 0.8125rem;
-}
-
-.step-labels span:nth-child(2) {
-	grid-row: 2 / 4;
 }
 
 .step-labels ~ .step-labels {
@@ -379,7 +327,7 @@ h2 {
 .pad-slide[aria-pressed="true"]::after {
 	content: "";
 	position: absolute;
-	inset: 11px calc(-2px - var(--gap)) 11px 100%;
+	inset: 7px calc(-2px - var(--gap)) 7px 100%;
 	background: var(--amber);
 }
 
@@ -421,30 +369,41 @@ h2 {
 	background: var(--dark);
 }
 
-.pitch-name {
-	text-align: center;
-	font-weight: 600;
-	font-variant-numeric: tabular-nums;
-}
-
-.step.rest :is(.pitch, .pitch-name) {
+.step.rest .pitch {
 	opacity: 0.35;
 }
 
+.step.rest .pad-note {
+	color: #6b726e;
+}
+
 /* Keyboard */
+.keys {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 8px 12px;
+}
+
+.key-tools {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	gap: 8px;
+}
+
 .stepper {
 	display: flex;
 	align-items: center;
 }
 
 .stepper button {
-	width: 40px;
+	width: var(--control);
 	padding: 0;
 	font-size: 1.1rem;
 }
 
 .stepper output {
-	min-width: 5.6rem;
+	min-width: 3.4rem;
 	text-align: center;
 	font-weight: 600;
 }
@@ -452,7 +411,7 @@ h2 {
 .keyboard {
 	--black: 3.8%;
 	display: flex;
-	height: 112px;
+	height: 76px;
 	user-select: none;
 	touch-action: none;
 }
@@ -462,7 +421,7 @@ h2 {
 	align-items: end;
 	justify-content: center;
 	min-height: 0;
-	padding: 0 0 8px;
+	padding: 0 0 4px;
 	border-radius: 0 0 5px 5px;
 	font-size: 0.75rem;
 }
@@ -494,52 +453,60 @@ h2 {
 	z-index: 2;
 }
 
-footer {
-	margin-block-start: 14px;
-}
-
-kbd {
-	padding: 1px 6px;
-	border: 1px solid #59615c;
-	border-radius: 4px;
-	color: var(--bench-ink);
-	font: inherit;
-}
-
 #midi-status:empty {
 	display: none;
 }
 
-/* These describe a computer keyboard. */
-@media (hover: none) {
-	.tip:not(.pattern-info),
-	footer {
-		display: none;
+@media (pointer: fine) {
+	:root {
+		--control: 32px;
 	}
 }
 
 @media (max-width: 760px) {
 	body {
-		padding: 16px;
+		padding: 10px 16px;
 	}
 
 	.unit {
 		margin-inline: -8px;
-		padding: 10px;
+		padding: 8px;
 	}
 
-	.play {
-		flex: 1 1 100%;
-	}
-
-	.strip .field,
-	.strip .field select {
+	.strip select,
+	.block-head select {
 		flex: 1;
 		min-width: 0;
 	}
 
 	.block {
-		padding: 10px;
+		padding: 8px;
+	}
+
+	.block-head select {
+		flex-basis: 100%;
+	}
+
+	.field {
+		flex: 1 1 100%;
+		gap: 6px;
+	}
+
+	.field input {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.field output {
+		min-width: 0;
+	}
+
+	.keys {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.key-tools {
+		flex-direction: row;
 	}
 
 	.push {
@@ -557,12 +524,12 @@ kbd {
 
 	.step,
 	.step-labels {
-		grid-template-rows: 36px 88px 18px 36px 36px;
+		grid-template-rows: 32px 64px 28px 28px;
 		font-size: 0.75rem;
 	}
 
 	.pad-slide[aria-pressed="true"]::after {
-		inset-block: 14px;
+		inset-block: 10px;
 	}
 
 	/* One octave, so the keys stay wide enough to hit. */

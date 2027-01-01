@@ -80,7 +80,13 @@ plugin.audioNode.scheduleEvents({
 
 ## Front Panel
 
-The top row holds the hardware's own controls in their original order: Tuning, Cutoff, Resonance, Env mod, Decay and Accent, with Waveform and Volume. Its screen shows the filter at rest (solid) and as a note starts (dotted). **Mods**, **Distortion** and **Delay** sit below and are additions to the original.
+The top row holds the hardware's own controls in their original order: Tuning, Cutoff, Resonance, Env mod, Decay and Accent, with Waveform and Volume. **Mods**, **Distortion** and **Delay** sit below and are additions to the original. A knob shows its value while you point at it or turn it; double-click resets it.
+
+To swap the knobs for sliders, set `data-controls` on the panel. The demo's **Sliders** button does this and remembers the choice.
+
+```ts
+gui.dataset.controls = "sliders" // or "knobs", the default
+```
 
 ## Slides and Accents
 

@@ -58,7 +58,8 @@ export function formatValue(config: SynthParameter, value: number): string {
 
 let knobSheet: CSSStyleSheet | undefined
 /**
- * An ag-dial dressed as a synthesizer knob. Times and frequencies turn logarithmically, which the
+ * An ag-dial dressed as a synthesizer knob, and a slider for the same value; the panel's style shows
+ * one of them. Times and frequencies turn logarithmically, which the
  * dial has no scale for, so it holds a 0–100 position and its spoken value is replaced.
  */
 export function createKnob(
@@ -82,11 +83,15 @@ export function createKnob(
 	for (const [name, value] of Object.entries({ label, min, max, step })) {
 		dial.setAttribute(name, String(value))
 	}
+	const slider = make("input", "slider") as HTMLInputElement
+	slider.type = "range"
+	slider.setAttribute("aria-label", label)
+	Object.assign(slider, { min, max, step })
 	const readout = make("span", "value")
 	readout.setAttribute("aria-hidden", "true")
 	const title = make("span", "caption", caption)
 	title.setAttribute("aria-hidden", "true")
-	const cell = make("div", "knob-cell", title, dial, readout)
+	const cell = make("div", "knob-cell", title, dial, slider, readout)
 	cell.title = "Double-click to reset"
 	if (large) {
 		cell.dataset.size = "large"
@@ -123,8 +128,10 @@ export function createKnob(
 		const percent = (at: number) => ((at - min) / (max - min)) * 100
 		const position = percent(toPosition(value))
 		const origin = minValue < 0 ? percent(0) : 0
-		dial.style.setProperty("--fill-start", Math.min(origin, position).toFixed(2))
-		dial.style.setProperty("--fill-size", Math.abs(position - origin).toFixed(2))
+		cell.style.setProperty("--fill-start", Math.min(origin, position).toFixed(2))
+		cell.style.setProperty("--fill-size", Math.abs(position - origin).toFixed(2))
+		slider.value = String(toPosition(value))
+		slider.setAttribute("aria-valuetext", readout.textContent)
 		describe()
 	}
 	const set = (raw: number) => {
@@ -142,8 +149,14 @@ export function createKnob(
 		show(value)
 		change(value)
 	})
-	dial.addEventListener("change", (event) => event.stopPropagation())
-	dial.addEventListener("dblclick", (event) => {
+	slider.addEventListener("input", (event) => {
+		event.stopPropagation()
+		const value = fromPosition(Number(slider.value))
+		set(value)
+		change(value)
+	})
+	cell.addEventListener("change", (event) => event.stopPropagation())
+	cell.addEventListener("dblclick", (event) => {
 		event.stopPropagation()
 		if (!event.composedPath().some((target) => target instanceof HTMLButtonElement)) {
 			set(defaultValue)

@@ -77,7 +77,8 @@ const sweepBtn = document.getElementById("sweep-btn") as HTMLButtonElement
 const patternTranspose = document.getElementById("pattern-transpose") as HTMLElement
 const stepGrid = document.getElementById("step-grid") as HTMLElement
 const scopeCanvas = document.getElementById("scope-canvas") as HTMLCanvasElement
-const scopeButtons = document.querySelectorAll<HTMLButtonElement>("[data-scope]")
+const scopeBtn = document.getElementById("scope-btn") as HTMLButtonElement
+const slidersBtn = document.getElementById("sliders-btn") as HTMLButtonElement
 const midiBtn = document.getElementById("midi-btn") as HTMLButtonElement
 const synthMessage = document.getElementById("synth-message") as HTMLElement
 const midiStatus = document.getElementById("midi-status") as HTMLElement
@@ -86,6 +87,24 @@ const octDownBtn = document.getElementById("oct-down") as HTMLButtonElement
 const octUpBtn = document.getElementById("oct-up") as HTMLButtonElement
 const octLabel = document.getElementById("oct-label") as HTMLElement
 const kbdAccent = document.getElementById("kbd-accent") as HTMLButtonElement
+
+const SLIDERS_KEY = "tb303-sliders"
+function storedSliders(): boolean {
+	try {
+		return localStorage.getItem(SLIDERS_KEY) === "true"
+	} catch {
+		return false
+	}
+}
+let slidersOn = storedSliders()
+function showSliders(on: boolean): void {
+	slidersOn = on
+	slidersBtn.setAttribute("aria-pressed", String(on))
+	const panel = synthMount.querySelector<HTMLElement>("[data-dynamic-gui]")
+	if (panel) {
+		panel.dataset.controls = on ? "sliders" : "knobs"
+	}
+}
 
 /** Builds the synth while the audio context is still suspended, so its panel shows straight away. */
 function loadSynth(): Promise<void> {
@@ -100,6 +119,7 @@ function loadSynth(): Promise<void> {
 		audioNode.connect(analyser)
 		analyser.connect(context.destination)
 		synthMount.replaceChildren(await plugin.createGui())
+		showSliders(slidersOn)
 		applySound(currentSound)
 		startScope()
 	})().catch((error) => {
@@ -306,7 +326,7 @@ function createStepLabels(): HTMLElement {
 	const labels = document.createElement("div")
 	labels.className = "step-labels"
 	labels.setAttribute("aria-hidden", "true")
-	for (const text of ["Step", "Pitch", "Accent", "Slide"]) {
+	for (const text of ["Note", "Pitch", "Accent", "Slide"]) {
 		const label = document.createElement("span")
 		label.textContent = text
 		labels.append(label)
@@ -326,7 +346,6 @@ function createStep(step: Step, index: number): HTMLElement {
 		cell.classList.toggle("rest", !step.gate)
 		return step.gate
 	})
-	notePad.textContent = String(number)
 
 	const pitch = document.createElement("input")
 	pitch.type = "range"
@@ -335,12 +354,9 @@ function createStep(step: Step, index: number): HTMLElement {
 	pitch.max = String(HIGHEST_PITCH)
 	pitch.value = String((step.octave - LOWEST_OCTAVE) * 12 + step.note)
 	pitch.setAttribute("aria-label", `Step ${number} pitch`)
-	const pitchName = document.createElement("div")
-	pitchName.className = "pitch-name"
-	pitchName.setAttribute("aria-hidden", "true")
 	const showPitch = () => {
 		const name = `${NOTE_NAMES[step.note].replace("#", "♯")}${step.octave + 2}`
-		pitchName.textContent = name
+		notePad.textContent = name
 		pitch.setAttribute("aria-valuetext", name)
 		pitch.style.setProperty("--at", String(Number(pitch.value) / HIGHEST_PITCH))
 	}
@@ -356,7 +372,6 @@ function createStep(step: Step, index: number): HTMLElement {
 	cell.append(
 		notePad,
 		pitch,
-		pitchName,
 		createPad("accent", `Step ${number} accent`, step.accent, () => (step.accent = !step.accent)),
 		createPad("slide", `Step ${number} slide`, step.slide, () => (step.slide = !step.slide))
 	)
@@ -364,7 +379,7 @@ function createStep(step: Step, index: number): HTMLElement {
 }
 
 function renderStepGrid(): void {
-	lengthOut.textContent = `${steps.length} ${steps.length === 1 ? "step" : "steps"}`
+	lengthOut.textContent = String(steps.length)
 	fewerSteps.disabled = steps.length === 1
 	moreSteps.disabled = steps.length === MAX_STEPS
 	stepElements.splice(0, stepElements.length, ...steps.map(createStep))
@@ -669,15 +684,16 @@ function markPatternEdited(): void {
 	patternSelect.value = "edited"
 	bars = [steps]
 	currentBar = 0
+	showBar(0)
 	patternRecord.hidden = true
 	showTranspose()
 }
 function showBar(index: number): void {
-	patternBar.textContent = bars.length > 1 ? `Bar ${index + 1} of ${bars.length}.` : ""
+	patternBar.textContent = bars.length > 1 ? `Bar ${index + 1} of ${bars.length}` : ""
 }
 function showTranspose(): void {
 	patternTranspose.textContent = transpose
-		? `Plays ${Math.abs(transpose)} semitones ${transpose > 0 ? "above" : "below"} the notes shown.`
+		? `Sounds ${Math.abs(transpose)} semitones ${transpose > 0 ? "higher" : "lower"}`
 		: ""
 }
 function selectPattern(pat: AcidPattern | RecordedPattern): void {
@@ -762,14 +778,18 @@ randomBtn.addEventListener("click", () => {
 	renderStepGrid()
 	markPatternEdited()
 })
-scopeButtons.forEach((button) =>
-	button.addEventListener("click", () => {
-		scopeSpectrum = button.dataset.scope === "spectrum"
-		scopeButtons.forEach((other) =>
-			other.setAttribute("aria-pressed", String(other === button))
-		)
-	})
-)
+scopeBtn.addEventListener("click", () => {
+	scopeSpectrum = !scopeSpectrum
+	scopeBtn.setAttribute("aria-pressed", String(scopeSpectrum))
+})
+slidersBtn.addEventListener("click", () => {
+	showSliders(!slidersOn)
+	try {
+		localStorage.setItem(SLIDERS_KEY, String(slidersOn))
+	} catch {
+		// Storage is blocked, so the choice lasts until the page closes.
+	}
+})
 sweepBtn.addEventListener("click", () => {
 	if (sweeping) {
 		endSweep()
@@ -777,19 +797,51 @@ sweepBtn.addEventListener("click", () => {
 		setSweeping(true)
 	}
 })
+const cutoffControl = (event: Event) =>
+	event
+		.composedPath()
+		.find(
+			(target): target is HTMLInputElement =>
+				target instanceof Element &&
+				target.matches("[label='Cutoff'], [aria-label='Cutoff']")
+		)
+/** When the last turn queued by a sweep that the player stopped will have played. */
+let sweepTail = 0
+let resendTimer = 0
 // Taking hold of the cutoff stops it moving by itself.
 for (const type of ["pointerdown", "wheel", "keydown"]) {
 	synthMount.addEventListener(
 		type,
 		(event) => {
-			const onCutoff = event
-				.composedPath()
-				.some((target) => target instanceof Element && target.getAttribute("label") === "Cutoff")
-			if (onCutoff) {
+			if (sweeping && cutoffControl(event)) {
+				sweepTail = nextStepTime
 				setSweeping(false)
 			}
 		},
 		{ capture: true, passive: true }
+	)
+}
+// Turns already queued would land on top of the player's, so send that again after them.
+for (const type of ["input", "dblclick"]) {
+	synthMount.addEventListener(
+		type,
+		(event) => {
+			const wait = sweepTail - (context?.currentTime ?? 0)
+			const control = cutoffControl(event)
+			if (wait <= 0 || !control) {
+				return
+			}
+			const { value } = control
+			window.clearTimeout(resendTimer)
+			resendTimer = window.setTimeout(
+				() => {
+					control.value = value
+					control.dispatchEvent(new Event(type, { bubbles: true, composed: true }))
+				},
+				wait * 1000 + 50
+			)
+		},
+		{ capture: true }
 	)
 }
 kbdAccent.addEventListener("click", () => {
@@ -800,15 +852,16 @@ midiBtn.hidden = !("requestMIDIAccess" in navigator)
 midiBtn.addEventListener("click", () => void connectMidi())
 octDownBtn.addEventListener("click", () => {
 	baseOctave = Math.max(0, baseOctave - 1)
-	octLabel.textContent = `Octave ${baseOctave}`
+	octLabel.textContent = `Oct ${baseOctave}`
 })
 octUpBtn.addEventListener("click", () => {
 	baseOctave = Math.min(5, baseOctave + 1)
-	octLabel.textContent = `Octave ${baseOctave}`
+	octLabel.textContent = `Oct ${baseOctave}`
 })
 
 const opening = RECORDS.findIndex(({ name }) => name === "Higher State of Consciousness")
 patternSelect.value = String(opening)
 selectPattern(PATTERNS[opening])
 buildKeyboard()
+showSliders(slidersOn)
 loadSynth().catch(() => {})

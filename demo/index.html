@@ -12,38 +12,27 @@
 	</head>
 	<body>
 		<header class="top-bar">
-			<div>
-				<h1>TB-303</h1>
-				<p>An acid bass synthesizer you can play in your browser.</p>
-			</div>
-			<div class="top-actions">
-				<span id="midi-status" role="status"></span>
-				<button id="midi-btn" type="button">Connect MIDI</button>
-				<a href="https://github.com/designerzen/audiobus-output-tb303">Source on GitHub</a>
-			</div>
+			<h1>TB-303</h1>
+			<span id="midi-status" role="status"></span>
+			<button id="sliders-btn" type="button" aria-pressed="false">Sliders</button>
+			<button id="midi-btn" type="button" title="Play from a MIDI device">MIDI</button>
+			<a href="https://github.com/designerzen/audiobus-output-tb303">GitHub</a>
 		</header>
 
 		<main class="unit">
 			<section class="strip" aria-label="Playback and sound">
-				<button id="play-btn" type="button" class="play">
+				<button id="play-btn" type="button" class="play" title="Space">
 					<svg viewBox="0 0 16 16" aria-hidden="true">
 						<path class="icon-play" d="M4 2l10 6-10 6z" />
 						<path class="icon-stop" d="M3 3h10v10H3z" />
 					</svg>
 					<span id="play-label">Play</span>
 				</button>
-				<label class="field">
-					<span>Sound</span>
-					<select id="patch-select"></select>
-				</label>
-				<button id="random-sound-btn" type="button" aria-label="Randomise sound">Randomise</button>
-				<div class="screen">
-					<canvas id="scope-canvas" role="img" aria-label="Live output"></canvas>
-					<div class="screen-modes" role="group" aria-label="Display">
-						<button type="button" data-scope="wave" aria-pressed="true">Wave</button>
-						<button type="button" data-scope="spectrum" aria-pressed="false">Spectrum</button>
-					</div>
-				</div>
+				<select id="patch-select" aria-label="Sound" title="Sound"></select>
+				<button id="random-sound-btn" type="button" aria-label="Random sound">Random</button>
+				<button id="scope-btn" type="button" class="screen" aria-label="Spectrum" aria-pressed="false" title="Switch between wave and spectrum">
+					<canvas id="scope-canvas" aria-hidden="true"></canvas>
+				</button>
 			</section>
 
 			<section id="synth-mount" class="synth-mount" aria-label="Synthesizer controls">
@@ -52,16 +41,14 @@
 
 			<section class="block" aria-label="Pattern">
 				<div class="block-head">
-					<label class="field">
-						<span>Pattern</span>
-						<select id="pattern-select"></select>
-					</label>
-					<button id="random-btn" type="button" aria-label="Randomise pattern">Randomise</button>
+					<select id="pattern-select" aria-label="Pattern" title="Pattern"></select>
+					<button id="random-btn" type="button" aria-label="Random pattern">Random</button>
 					<div class="stepper" role="group" aria-label="Pattern length">
 						<button id="fewer-steps" type="button" aria-label="One step fewer">−</button>
 						<output id="length-out"></output>
 						<button id="more-steps" type="button" aria-label="One step more">+</button>
 					</div>
+					<button id="sweep-btn" type="button" aria-pressed="false" hidden>Move cutoff</button>
 					<label class="field push">
 						<span>Tempo</span>
 						<input id="bpm" type="range" min="80" max="170" step="0.1" />
@@ -73,35 +60,28 @@
 						<output id="swing-out" for="swing">0%</output>
 					</label>
 				</div>
-				<p id="pattern-info" class="tip pattern-info">
+				<div id="step-grid" class="step-grid"></div>
+				<p id="pattern-info" class="pattern-info">
 					<span id="pattern-record" hidden>
-						<span id="pattern-credit"></span>, transcribed by <a id="pattern-source"></a>.
-						<span id="pattern-bar"></span>
+						<span id="pattern-credit"></span>, transcribed by <a id="pattern-source"></a>
 					</span>
 					<span id="pattern-transpose"></span>
-					<button id="sweep-btn" type="button" aria-pressed="false" hidden>Move cutoff</button>
+					<span id="pattern-bar"></span>
 				</p>
-				<div id="step-grid" class="step-grid"></div>
 			</section>
 
-			<section class="block" aria-label="Keyboard">
-				<div class="block-head">
-					<h2>Keyboard</h2>
-					<p class="tip">Hold Shift for accent. Overlap notes to slide.</p>
-					<button id="kbd-accent" class="push" type="button" aria-pressed="false">Accent</button>
+			<section class="block keys" aria-label="Keyboard">
+				<div class="key-tools">
 					<div class="stepper" role="group" aria-label="Octave">
 						<button id="oct-down" type="button" aria-label="Octave down">−</button>
-						<output id="oct-label">Octave 2</output>
+						<output id="oct-label">Oct 2</output>
 						<button id="oct-up" type="button" aria-label="Octave up">+</button>
 					</div>
+					<button id="kbd-accent" type="button" aria-pressed="false" title="Or hold Shift">Accent</button>
 				</div>
 				<div id="keyboard" class="keyboard"></div>
 			</section>
 		</main>
-
-		<footer>
-			<p><kbd>Space</kbd> starts and stops the pattern. Double-click a knob to reset it.</p>
-		</footer>
 
 		<script type="module" src="./main.ts"></script>
 	</body>

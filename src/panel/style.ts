@@ -67,6 +67,7 @@ export const PANEL_STYLE = `
 	/* Wide enough for both buttons, which may reach past a narrow cell while they show. */
 	.knob-cell ag-dial { inline-size: max(100%, calc(2 * var(--synth-target))); max-inline-size: none; margin-inline: -10px; }
 	.knob-cell .caption { color: var(--synth-ink); text-align: center; }
+	.slider { display: none; }
 	/* Reads between the dial's − and + buttons, which appear while the knob is in use. */
 	.value {
 		position: absolute;
@@ -153,20 +154,25 @@ export const KNOB_STYLE = `
 		stroke-dashoffset: calc(var(--fill-start, 0) * -1px);
 	}
 	:host(.knob) .dial-pointer { stroke-width: 5; transform: translateY(-11px); }
+	:host(.knob) .dial-root { position: relative; }
+	/* Either side of the knob's foot, where its scale leaves room. */
 	:host(.knob) .step-button {
-		position: relative;
+		position: absolute;
 		z-index: 3;
-		grid-row: 2;
-		margin-block-start: -12px;
-		padding: 0 4px;
+		grid-area: 1 / 1 / -1 / -1;
+		inset-block-end: -4px;
+		inline-size: 26px;
+		min-height: 26px;
+		padding: 0;
 		border-color: transparent;
 		background: none;
+		font-size: 1.125rem;
 		opacity: 0;
 		pointer-events: none;
 		transition: opacity 120ms ease;
 	}
-	:host(.knob) [data-step="minus"] { grid-column: 1; justify-self: start; justify-content: flex-start; }
-	:host(.knob) [data-step="plus"] { grid-column: 2; justify-self: end; justify-content: flex-end; }
+	:host(.knob) [data-step="minus"] { inset-inline-end: calc(50% + var(--knob) / 2 - 9px); }
+	:host(.knob) [data-step="plus"] { inset-inline-start: calc(50% + var(--knob) / 2 - 9px); }
 	:host(.knob:is(:hover, :focus-within)) .step-button { opacity: 1; pointer-events: auto; }
 	:host(.knob) .step-button:hover:not(:disabled):not([aria-disabled="true"]) { background: none; border-color: transparent; color: var(--ag-accent); }
 	:host(.knob) .step-button[aria-disabled="true"] { border-color: transparent; background: none; }

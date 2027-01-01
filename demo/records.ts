@@ -241,6 +241,181 @@ export const RECORD_GROUPS: Record<string, RecordedPattern[]> = {
 			sound: "Open and bright",
 			from: DUCKTRONIC,
 			bars: ["D#2 F#1 B1 = G#1 = = C#2 G1 = A#1 = - A1 = C2"]
+		}),
+		record("Happy Answer, line A", {
+			artist: "Rob Acid",
+			year: 1993,
+			bpm: 146,
+			sound: "Higher State",
+			transpose: 9,
+			from: DUCKTRONIC,
+			bars: ["C1! C1~ C4!~ = = = = = = = = A3~ F3~ D3~ C3 C3~"]
+		}),
+		record("Happy Answer, line B", {
+			artist: "Rob Acid",
+			year: 1993,
+			bpm: 146,
+			sound: "Higher State",
+			transpose: 9,
+			from: DUCKTRONIC,
+			bars: ["C2! = C2~ = D2! = E2~ = F2! = F2~ = F2! = C3~ B2!"]
+		}),
+		record("Golden Times", {
+			artist: "Microwave Prince",
+			year: 1994,
+			bpm: 135.8,
+			sound: "Land of Confusion",
+			from: DUCKTRONIC,
+			bars: ["B1 B2 - B1 = B1 F#2! B2 B1 B1 D3 = B1 C#2 B1! B1"]
+		}),
+		record("Acid Bites", {
+			artist: "Acid Warrior",
+			year: 1994,
+			bpm: 141.8,
+			sound: "Open and bright",
+			from: DUCKTRONIC,
+			bars: ["B2 D3! E2 F1!~ F3~ G#2"]
+		}),
+		record("Tone", {
+			artist: "Emmanuel Top",
+			year: 1995,
+			bpm: 141.8,
+			sound: "Fuzz",
+			from: DUCKTRONIC,
+			bars: ["C2! C2! C3! C2! C2! C3! C2! C2! C3! C2! C2! C3! C2! C2! C3! C2!"]
+		}),
+		record("Rubycon", {
+			artist: "Emmanuel Top",
+			year: 1995,
+			bpm: 127.8,
+			sound: "Open and bright",
+			from: DUCKTRONIC,
+			bars: ["F#2! E2~ F2~ F#2! F#2! G2 F#2! = F#2~ F2"]
+		}),
+		record("It's Our Future", {
+			artist: "AWeX",
+			year: 1995,
+			bpm: 137.8,
+			sound: "Hot console",
+			from: DUCKTRONIC,
+			bars: ["C1~ C3 C2~ C3"]
+		}),
+		record("Back on Plastic", {
+			artist: "AWeX",
+			year: 1995,
+			bpm: 137.9,
+			sound: "Open and bright",
+			from: DUCKTRONIC,
+			bars: ["G1~ G2 G1~ G2 G1~ G3 G3! G3! G2~ G2~ G3~ G1 G2~ G2 G3!~ G2"]
+		}),
+		record("Keep Your Love", {
+			artist: "DJ Misjah & DJ Tim",
+			year: 1995,
+			bpm: 138,
+			sound: "Fuzz",
+			from: DUCKTRONIC,
+			bars: ["D#2! - E2 D#2! - E2 E2 D#3"]
+		}),
+		record("Psycho City", {
+			artist: "DJ Misjah & Groovehead",
+			year: 1995,
+			bpm: 135.8,
+			sound: "Hot console",
+			from: DUCKTRONIC,
+			bars: ["D#2 D#2 D#3 = D#1 D#2!~ A#2 - D#2 - G#2 D#1 = D#3 D#2 D#2"]
+		}),
+		record("Dry Ray", {
+			artist: "Lausen",
+			year: 1995,
+			bpm: 127.2,
+			sound: "Higher State",
+			from: DUCKTRONIC,
+			bars: ["E1 = = F1 = = B3~ = B1 = C4 A2 = = A2! ="]
+		}),
+		record("Heulender Wolf", {
+			artist: "Future Breeze",
+			year: 1995,
+			bpm: 133.9,
+			sound: "Open and bright",
+			from: DUCKTRONIC,
+			bars: ["F3 F1 F2 F1 = F2 F1 = F2 F1 F2 F2 = F1 = F3"]
+		})
+	],
+	"Acid since 1996": [
+		record("Exceed", {
+			artist: "Junk Project",
+			year: 1996,
+			bpm: 138.9,
+			sound: "Fuzz",
+			transpose: 1,
+			from: DUCKTRONIC,
+			bars: ["D#2! E1 D2 D#2 E2 D3! D#2! E1 D2 D#2 E2 D3! D#2 E1 D2 D2"]
+		}),
+		record("Up to No Good", {
+			artist: "Porn Kings",
+			year: 1996,
+			bpm: 130.2,
+			sound: "Open and bright",
+			transpose: -12,
+			from: DUCKTRONIC,
+			bars: ["G#2 = G#2 G#2 = B2 G#2 B2 G#2 B2 G#2 = B2 C3 G#2 E2"]
+		}),
+		record("The Birdman", {
+			artist: "Woody McBride",
+			year: 1996,
+			bpm: 139.9,
+			sound: "Round",
+			transpose: -1,
+			from: DUCKTRONIC,
+			bars: ["D#1 = D#1~ = E1! = F#1~ = D#1! = D#1~ = F1! = G1~ ="]
+		}),
+		record("Check Your Head (Live in Zürich)", {
+			artist: "Ultra-Sonic",
+			year: 1996,
+			bpm: 153.5,
+			sound: "Hot console",
+			from: DUCKTRONIC,
+			bars: ["F2! F2~ A2 F3 F2! F3 F3! = F2 F2! A2 A2!~ F3 F2! F3 F2!"]
+		}),
+		record("Destructions", {
+			artist: "Kai Tracid",
+			year: 1999,
+			bpm: 130,
+			sound: "Hot console",
+			from: DUCKTRONIC,
+			bars: ["C2! C4! C#3! C2! C3! C#2~ C3! C3!"]
+		}),
+		record("Still Raving", {
+			artist: "Regal",
+			year: 2018,
+			bpm: 135,
+			sound: "Open and bright",
+			from: DUCKTRONIC,
+			bars: ["C2 C2 D#2! D2~ C2 C2 C2 D2! C2 D2! C2 C2 C2! = C2 C2"]
+		}),
+		record("303 State", {
+			artist: "Ramon Tapia & Kai Tracid",
+			year: 2020,
+			bpm: 133,
+			sound: "Fuzz",
+			from: DUCKTRONIC,
+			bars: ["C2 C2 C3 C2 C2 C3 C2 C#2 C2 C2 C3 C2 C3!~ C2 C2 C#3!~"]
+		}),
+		record("Around the Clock", {
+			artist: "Nakadia",
+			year: 2021,
+			bpm: 128,
+			sound: "Open and bright",
+			from: DUCKTRONIC,
+			bars: ["F2 D#2 F2!~ C#2 F1 = F1~ D#2! - D#2 F2! G#1 F1 = = G#1"]
+		}),
+		record("Rave the Planet", {
+			artist: "A*S*Y*S & Kai Tracid",
+			year: 2022,
+			bpm: 133,
+			sound: "Hot console",
+			from: DUCKTRONIC,
+			bars: ["E2 E2! E3! E2! E2 E3! E2! F2! E2 E2! E2! F3! E2 E2! E3! G2!"]
 		})
 	],
 	"Other records": [

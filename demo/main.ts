@@ -693,7 +693,7 @@ function showBar(index: number): void {
 }
 function showTranspose(): void {
 	patternTranspose.textContent = transpose
-		? `Sounds ${Math.abs(transpose)} semitones ${transpose > 0 ? "higher" : "lower"}`
+		? `Sounds ${Math.abs(transpose)} ${Math.abs(transpose) === 1 ? "semitone" : "semitones"} ${transpose > 0 ? "higher" : "lower"}`
 		: ""
 }
 function selectPattern(pat: AcidPattern | RecordedPattern): void {

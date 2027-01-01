@@ -127,7 +127,9 @@ describe("slides through the sequencer", () => {
 					expect(proc.megAttacking).toBe(false)
 					expect(proc.volumeEnvelope).toBeGreaterThan(volumeBefore - 0.03)
 				} else {
-					expect(Math.abs(proc.targetPitch - proc.pitch)).toBeLessThan(0.05)
+					// A held note may still be landing from a wide slide; a struck one starts on pitch.
+					const tied = steps[previous].gate && steps[previous].slide
+					expect(Math.abs(proc.targetPitch - proc.pitch)).toBeLessThan(tied ? 0.35 : 0.05)
 				}
 			}
 			renderEvents(proc, STEP - 0.01, late.map(({ time, bytes }) => ({ time: time - 0.01, bytes })))

@@ -7,9 +7,8 @@ export async function initializeWamHost(context: AudioContext): Promise<string> 
 	let host = hosts.get(context)
 	if (!host) {
 		host = (async () => {
-			const url =
-				"https://cdn.jsdelivr.net/npm/@webaudiomodules/sdk@0.0.12/src/initializeWamHost.js"
-			const { default: initialize } = await import(/* @vite-ignore */ url)
+			const { default: initialize } =
+				await import("@webaudiomodules/sdk/src/initializeWamHost.js")
 			const [groupId] = await initialize(context)
 			return groupId
 		})()

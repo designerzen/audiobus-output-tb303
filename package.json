@@ -47,6 +47,7 @@
 		"audiobus"
 	],
 	"dependencies": {
+		"@webaudiomodules/sdk": "0.0.12",
 		"accessible-gadgets": "github:designerzen/accessible-gadgets"
 	},
 	"devDependencies": {

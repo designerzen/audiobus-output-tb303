@@ -185,6 +185,9 @@ importers:
 
   .:
     dependencies:
+      '@webaudiomodules/sdk':
+        specifier: 0.0.12
+        version: 0.0.12
       accessible-gadgets:
         specifier: github:designerzen/accessible-gadgets
         version: https://codeload.github.com/designerzen/accessible-gadgets/tar.gz/eea25f752263b49998c88e242c60258b2e1ba46f
@@ -348,6 +351,9 @@ packages:
 
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
+
+  '@webaudiomodules/sdk@0.0.12':
+    resolution: {integrity: sha512-8eV+7wX8Wjrkjs3sIysq508ehS4mBEkLdwk8xinY3IXGi/zvWIfoipbWfvQ+AsaKnN3hBMGZI0AgLf1GlApBIA==}
 
   accessible-gadgets@https://codeload.github.com/designerzen/accessible-gadgets/tar.gz/eea25f752263b49998c88e242c60258b2e1ba46f:
     resolution: {gitHosted: true, integrity: sha512-IyHa3dHLZB7kbgdKAWfbEUcjhMQWtx7PaZGZZiF7hcZt88P+qf+gmG1RyLuwfGYVkpaval+vAEFNhQFh3NttpA==, tarball: https://codeload.github.com/designerzen/accessible-gadgets/tar.gz/eea25f752263b49998c88e242c60258b2e1ba46f}
@@ -700,6 +706,8 @@ snapshots:
       vite: 8.4.6
 
   '@vitest/spy@5.1.2': {}
+
+  '@webaudiomodules/sdk@0.0.12': {}
 
   accessible-gadgets@https://codeload.github.com/designerzen/accessible-gadgets/tar.gz/eea25f752263b49998c88e242c60258b2e1ba46f:
     dependencies:

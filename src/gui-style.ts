@@ -32,7 +32,7 @@ export const TB303_STYLE = `
 	/* A module is one row: its switches, then its knobs. */
 	.modules { gap: 8px; }
 	.module, .module > .choices { display: flex; flex-flow: row wrap; place-content: flex-start; align-items: center; gap: 6px 14px; }
-	.module { padding: 8px 12px; background: #ffffff2e; }
+	.module { padding: 6px 12px; background: #ffffff2e; }
 	legend { inline-size: auto; }
 	.choice { flex: 0 1 auto; display: flex; align-items: center; gap: 8px; }
 	.module > .knobs { flex: 1 1 100%; gap: 6px 0; }
@@ -42,13 +42,10 @@ export const TB303_STYLE = `
 	ag-segmented ui-segmented-control-item { gap: 6px; min-block-size: var(--synth-target); min-height: var(--synth-target); }
 	@media (pointer: fine) { :host { --synth-target: 28px; } }
 
-	/* The name gives way to the value while the knob is in use. */
-	.knob-cell { --knob: 56px; --cell: 70px; gap: 2px; }
+	.knob-cell { --knob: 56px; --cell: 70px; gap: 1px; }
 	.knob-cell[data-size="large"] { --knob: 68px; --cell: 82px; }
 	.knob-cell ag-dial { inline-size: 100%; margin: 0; }
-	.knob-cell :is(.caption, .value) { grid-area: 1 / 1; block-size: auto; position: static; line-height: 1.2; white-space: nowrap; }
-	:host(:not([data-controls="sliders"])) .knob-cell:is(:hover, :focus-within) .caption,
-	:host(:not([data-controls="sliders"])) .knob-cell:not(:hover, :focus-within) .value { visibility: hidden; }
+	.knob-cell :is(.caption, .value) { block-size: auto; position: static; line-height: 1.2; white-space: nowrap; }
 
 	:host([data-controls="sliders"]) .knobs { gap: 2px 10px; }
 	:host([data-controls="sliders"]) [data-module="bass-line"] .knobs { gap: 2px 16px; }

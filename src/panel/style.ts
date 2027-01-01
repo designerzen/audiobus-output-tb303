@@ -160,7 +160,7 @@ export const KNOB_STYLE = `
 		position: absolute;
 		z-index: 3;
 		grid-area: 1 / 1 / -1 / -1;
-		inset-block-end: -4px;
+		inset-block-end: 0;
 		inline-size: 26px;
 		min-height: 26px;
 		padding: 0;

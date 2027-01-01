@@ -27,7 +27,7 @@
 body {
 	margin: 0;
 	min-height: 100dvh;
-	padding: 10px 16px;
+	padding: 8px 16px;
 	background: var(--bench);
 	color: var(--bench-ink);
 	font: 0.875rem/1.4 var(--font);
@@ -287,7 +287,7 @@ button[aria-pressed="true"] {
 .step,
 .step-labels {
 	display: grid;
-	grid-template-rows: 28px 72px 22px 22px;
+	grid-template-rows: 28px 64px 22px 22px;
 	gap: 4px;
 }
 
